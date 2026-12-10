@@ -18,6 +18,7 @@ public class NumberDisplay {
     /** Current playable board, owned by the game loop. */
     private Board board;
     private final GameCanvas canvas;
+    private final NewGameMenu newGameMenu;
 
     /** Active search and playback for the current board, or null during manual play. */
     private SolutionPlayback playback;
@@ -33,9 +34,8 @@ public class NumberDisplay {
     private static final Color BADGE_FACE = new Color(69, 44, 17);
     private static final Color BADGE_TEXT = new Color(255, 230, 173);
 
-    /** Artwork for the puzzle and grid selection screens. */
-    private static final String BACKGROUND_IMAGE = "graphics/numberslide_display_800px.png";
-    private static final String BACKGROUND_NEW_GAME_IMAGE = "graphics/numberslide_display_newgame.png";
+    /** Full-frame artwork shared by the board and the setup screen. */
+    static final String BACKGROUND_IMAGE = "graphics/numberslide_display_800px.png";
 
     /** Logical canvas dimensions and the corresponding drawing coordinates. */
     static final int CANVAS_WIDTH_PIXELS = 704;
@@ -63,18 +63,6 @@ public class NumberDisplay {
     private static final double newGameYMin = 1.0 / 25.0;
     private static final double newGameYMax = 3.5 / 25.0;
 
-    /** Vertical bounds shared by the three grid size options. */
-    private static final double gridSelectYMin = 5.5 / 25.0;
-    private static final double gridSelectYMax = 9.8 / 25.0;
-
-    /** Horizontal bounds of each option on the grid selection screen. */
-    private static final double grid3x3XMin = 3.0 / 25.0;
-    private static final double grid3x3XMax = 7.0 / 25.0;
-    private static final double grid4x4XMin = 9.0 / 25.0;
-    private static final double grid4x4XMax = 13.2 / 25.0;
-    private static final double grid5x5XMin = 14.8 / 25.0;
-    private static final double grid5x5XMax = 19.3 / 25.0;
-
 
 /* **************************************************************************
  *            * Constructor and Accessor Methods *
@@ -93,7 +81,7 @@ public class NumberDisplay {
         StdDraw.setCanvasSize(CANVAS_WIDTH_PIXELS, CANVAS_HEIGHT_PIXELS);
         StdDraw.setXscale(0.0, CANVAS_XSCALE);
         StdDraw.setYscale(0.0, CANVAS_YSCALE);
-        StdDraw.setTitle("Number Puzzle");
+        StdDraw.setTitle("Number Slide");
 
     }
 
@@ -105,6 +93,7 @@ public class NumberDisplay {
     NumberDisplay(GameCanvas canvas) {
 
         this.canvas = canvas;
+        newGameMenu = new NewGameMenu(canvas);
     }
 
     /**
@@ -216,50 +205,43 @@ public class NumberDisplay {
  ***************************************************************************/
 
     /**
-     * Displays the new game screen and allows the user to select the grid
-     * size of the new game.
-     * Once a grid size is selected, the board is initialized and scale is set
-     * before returning.
+     * Lets the player choose the grid size and difficulty before starting.
+     * A held mouse button from the preceding screen must be released before
+     * it can activate a menu control.
      */
     public void startNewGame() {
 
         cancelSolver();
         drawNewGameMenu();
+        boolean mouseWasDown = StdDraw.isMousePressed();
         while (!Thread.currentThread().isInterrupted()) {
-            if (StdDraw.isMousePressed() && selectGridAt(StdDraw.mouseX(), StdDraw.mouseY()))
+            boolean mouseDown = StdDraw.isMousePressed();
+            if (mouseDown && !mouseWasDown && handleMenuClick(StdDraw.mouseX(), StdDraw.mouseY()))
                 return;
-            sleep(100);
+            mouseWasDown = mouseDown;
+            sleep(FRAME_TIME);
         }
     }
 
-    /** Draws the grid size selection screen. */
+    /** Draws the setup screen with the player's current choices. */
     void drawNewGameMenu() {
-        canvas.clear();
-        canvas.picture(0.5 * CANVAS_XSCALE, 0.5 * CANVAS_YSCALE, BACKGROUND_NEW_GAME_IMAGE);
-        canvas.show();
+
+        newGameMenu.draw();
     }
 
     /**
-     * Creates the game selected on the grid size menu.
+     * Dispatches one press to the setup screen and installs the board when Start is clicked.
      *
      * @param x horizontal click position in canvas coordinates
      * @param y vertical click position in canvas coordinates
-     * @return true if the click selected a grid size
+     * @return true when the player starts a game
      */
-    boolean selectGridAt(double x, double y) {
-        int size;
-        if (click3x3(x, y))
-            size = 3;
-        else if (click4x4(x, y))
-            size = 4;
-        else if (click5x5(x, y))
-            size = 5;
-        else
-            return false;
+    boolean handleMenuClick(double x, double y) {
 
-        System.out.println("clicked " + size + "x" + size);
-        setBoard(Board.createBoard(size));
-        System.out.println(size + "x" + size + " board generated");
+        Board selected = newGameMenu.click(x, y);
+        if (selected == null)
+            return false;
+        setBoard(selected);
         return true;
     }
 
@@ -533,85 +515,9 @@ public class NumberDisplay {
 
     }
 
-    /**
-     * Private helper method used to determine the grid size selected by the user
-     * during new game creation phase. Screens for the 3x3 case.
-     *
-     * @param x double x-coordinate of the click location
-     * @param y double y-coordinate of the click location
-     * @return true if the user selected the 3x3 icon
-     */
-    private boolean click3x3(double x, double y) {
-
-        boolean xBounded = grid3x3XMin < x && x < grid3x3XMax;
-        boolean yBounded = gridSelectYMin < y && y < gridSelectYMax;
-
-        return (xBounded && yBounded);
-
-    }
-
-    /**
-     * Private helper method used to determine the grid size selected by the user
-     * during new game creation phase. Screens for the 4x4 case.
-     *
-     * @param x double x-coordinate of the click location
-     * @param y double y-coordinate of the click location
-     * @return true if the user selected the 4x4 icon
-     */
-    private boolean click4x4(double x, double y) {
-
-        boolean xBounded = grid4x4XMin < x && x < grid4x4XMax;
-        boolean yBounded = gridSelectYMin < y && y < gridSelectYMax;
-
-        return (xBounded && yBounded);
-    }
-
-    /**
-     * Private helper method used to determine the grid size selected by the user
-     * during new game creation phase. Screens for the 5x5 case.
-     *
-     * @param x double x-coordinate of the click location
-     * @param y double y-coordinate of the click location
-     * @return true if the user selected the 5x5 icon
-     */
-    private boolean click5x5(double x, double y) {
-
-        boolean xBounded = grid5x5XMin < x && x < grid5x5XMax;
-        boolean yBounded = gridSelectYMin < y && y < gridSelectYMax;
-
-        return (xBounded && yBounded);
-    }
-
-
 /* **************************************************************************
  *            * Debug Methods *
  ***************************************************************************/
-
-    // DEBUG - Used for testing the layout
-    /*
-    private void debugDrawGridSelectBoxes() {
-
-        // DEBUG DRAWING BOXES
-        canvas.setPenRadius(0.02);
-        canvas.setPenColor(Color.BLACK);
-        double xCenter, yCenter, halfWidth;
-
-        yCenter = 0.5 * (gridSelectYMin + gridSelectYMax);
-
-        xCenter = 0.5 * (grid3x3XMin + grid3x3XMax);
-        halfWidth = 0.5 * (grid3x3XMax - grid3x3XMin);
-        canvas.rectangle(xCenter, yCenter, halfWidth, 0.5 * (gridSelectYMax - gridSelectYMin));
-
-        xCenter = 0.5 * (grid4x4XMin + grid4x4XMax);
-        halfWidth = 0.5 * (grid4x4XMax - grid4x4XMin);
-        canvas.rectangle(xCenter, yCenter, halfWidth, 0.5 * (gridSelectYMax - gridSelectYMin));
-
-        xCenter = 0.5 * (grid5x5XMin + grid5x5XMax);
-        halfWidth = 0.5 * (grid5x5XMax - grid5x5XMin);
-        canvas.rectangle(xCenter, yCenter, halfWidth, 0.5 * (gridSelectYMax - gridSelectYMin));
-
-    }
-     */
 
     /*
     public void drawSolutionArea() {

@@ -14,6 +14,7 @@ public interface GameCanvas {
 
     void line(double x0, double y0, double x1, double y1);
     void rectangle(double x, double y, double halfWidth, double halfHeight);
+    void filledRectangle(double x, double y, double halfWidth, double halfHeight);
     default void square(double x, double y, double halfLength) {
         rectangle(x, y, halfLength, halfLength);
     }

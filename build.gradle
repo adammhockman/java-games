@@ -25,6 +25,8 @@ sourceSets.main.resources.source(originalResources)
 
 sourceSets {
     dev {
+        java.setSrcDirs(['tools/java'])
+        resources.setSrcDirs(['tools/resources'])
         compileClasspath += sourceSets.main.output
         runtimeClasspath += sourceSets.main.output
     }
@@ -45,11 +47,20 @@ tasks.register('runDev', JavaExec) {
     environment 'JAVA_GAMES_UNATTENDED', '1'
 }
 
+tasks.register('generateCorpus', JavaExec) {
+    group = 'application'
+    description = 'Build a graded Number Slide puzzle corpus. Pass --args="--help" for options.'
+    classpath = sourceSets.dev.runtimeClasspath
+    mainClass = 'games.numberslide.BoardGenerator'
+    javaLauncher = gameJdk
+    systemProperty 'java.awt.headless', 'true'
+}
+
 def installedApp = tasks.named('installDist', Sync)
 def desktopMainJar = tasks.named('jar', Jar).flatMap { it.archiveFileName }
 def desktopMainClass = application.mainClass
 def desktopDestination = layout.buildDirectory.dir('jpackage')
-def packagingScript = layout.projectDirectory.file('packaging/package-desktop.ps1')
+def packagingScript = layout.projectDirectory.file('tools/packaging/package-desktop.ps1')
 def desktopShortcut = providers.gradleProperty('desktopShortcut').orElse('true')
 
 tasks.register('packageDesktop', Exec) {

@@ -22,6 +22,8 @@ On macOS or Linux, use `./gradlew run`. The wrapper downloads Gradle on its firs
 
 ## Develop without opening a window
 
+The game lives in `src/main/`. The corpus generator and headless game checks live in [tools/java](tools/java), and the Windows packaging script and icon live in [tools/packaging](tools/packaging).
+
 ```powershell
 .\gradlew.bat runDev
 .\gradlew.bat runDev --args="tetris"
@@ -40,6 +42,10 @@ The developer task runs Java in headless mode. Swing paints the dashboard into a
 Double-click **Java Games** on your desktop to open the dashboard. The shortcut points to `build\jpackage\Java Games\Java Games.exe`. Keep that folder together because it contains the executable, both games, artwork, puzzles, and the bundled Java runtime. After editing the games, close the app and run the same command to refresh the image and shortcut. A Gradle `clean` removes the image, and `packageDesktop` recreates it.
 
 For an app image without a desktop shortcut, run `.\gradlew.bat packageDesktop -PdesktopShortcut=false`. The script-based distribution is also available with `installDist`.
+
+## Number Slide puzzles
+
+Choose a board size and difficulty, then select **Start puzzle**. To build new starting boards or reproduce the bundled collection, follow the [Number Slide corpus guide](docs/number-slide-corpus.md).
 
 ## Add a game
 
