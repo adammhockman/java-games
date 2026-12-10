@@ -12,7 +12,7 @@ The move count measures the starting position. **Solve** finds a shortest route 
 
 ## Build boards on demand
 
-From the repository root, this PowerShell command writes a 4×4 corpus under `build/corpus/`. The game continues using the files bundled under `src/main/resources/puzzles/corpus/` until you replace them.
+The `generateCorpus` Gradle task runs [BoardGenerator.java](../tools/java/games/numberslide/BoardGenerator.java). From the repository root, this PowerShell command writes a 4×4 corpus under `build/corpus/`. The game continues using the files bundled under `src/main/resources/puzzles/corpus/` until you replace them.
 
 ```powershell
 .\gradlew.bat generateCorpus --args="--size 4 --count 250 --seed 42"

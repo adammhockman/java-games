@@ -22,6 +22,8 @@ On macOS or Linux, use `./gradlew run`. The wrapper downloads Gradle on its firs
 
 ## Develop without opening a window
 
+The game lives in `src/main/`. The corpus generator and headless game checks live in [tools/java](tools/java), and the Windows packaging script and icon live in [tools/packaging](tools/packaging).
+
 ```powershell
 .\gradlew.bat runDev
 .\gradlew.bat runDev --args="tetris"

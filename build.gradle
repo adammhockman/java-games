@@ -25,6 +25,8 @@ sourceSets.main.resources.source(originalResources)
 
 sourceSets {
     dev {
+        java.setSrcDirs(['tools/java'])
+        resources.setSrcDirs(['tools/resources'])
         compileClasspath += sourceSets.main.output
         runtimeClasspath += sourceSets.main.output
     }
@@ -58,7 +60,7 @@ def installedApp = tasks.named('installDist', Sync)
 def desktopMainJar = tasks.named('jar', Jar).flatMap { it.archiveFileName }
 def desktopMainClass = application.mainClass
 def desktopDestination = layout.buildDirectory.dir('jpackage')
-def packagingScript = layout.projectDirectory.file('packaging/package-desktop.ps1')
+def packagingScript = layout.projectDirectory.file('tools/packaging/package-desktop.ps1')
 def desktopShortcut = providers.gradleProperty('desktopShortcut').orElse('true')
 
 tasks.register('packageDesktop', Exec) {
