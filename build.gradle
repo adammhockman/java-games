@@ -1,0 +1,74 @@
+plugins {
+    id 'application'
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+        vendor = JvmVendorSpec.AZUL
+    }
+}
+
+application {
+    mainClass = 'games.launcher.Launcher'
+}
+
+dependencies {
+    implementation files('libraries/algs4.jar')
+}
+
+// The original games look up these files by their graphics/ and puzzles/ paths.
+def originalResources = objects.sourceDirectorySet('originalResources', 'Original game resources')
+originalResources.srcDirs('tetris', 'number-slide')
+originalResources.include('graphics/*.png', 'puzzles/**/*.txt')
+sourceSets.main.resources.source(originalResources)
+
+sourceSets {
+    dev {
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.output
+    }
+}
+configurations.devImplementation.extendsFrom(configurations.implementation)
+configurations.devRuntimeOnly.extendsFrom(configurations.runtimeOnly)
+
+def gameJdk = javaToolchains.launcherFor(java.toolchain)
+
+tasks.register('runDev', JavaExec) {
+    group = 'application'
+    description = 'Exercise the dashboard and games offscreen and write PNG previews.'
+    classpath = sourceSets.dev.runtimeClasspath
+    mainClass = 'games.launcher.DevLauncher'
+    javaLauncher = gameJdk
+    systemProperty 'java.awt.headless', 'true'
+    systemProperty 'javaGames.previewDir', layout.buildDirectory.dir('dev-preview').get().asFile.absolutePath
+    environment 'JAVA_GAMES_UNATTENDED', '1'
+}
+
+def installedApp = tasks.named('installDist', Sync)
+def desktopMainJar = tasks.named('jar', Jar).flatMap { it.archiveFileName }
+def desktopMainClass = application.mainClass
+def desktopDestination = layout.buildDirectory.dir('jpackage')
+def packagingScript = layout.projectDirectory.file('packaging/package-desktop.ps1')
+def desktopShortcut = providers.gradleProperty('desktopShortcut').orElse('true')
+
+tasks.register('packageDesktop', Exec) {
+    group = 'distribution'
+    description = 'Build the Windows dashboard application and refresh its desktop shortcut.'
+
+    if (System.getProperty('os.name').startsWith('Windows')) {
+        dependsOn installedApp
+        executable 'powershell.exe'
+        doFirst {
+            args '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+                    '-File', packagingScript.asFile.absolutePath,
+                    '-JdkHome', gameJdk.get().metadata.installationPath.asFile.absolutePath,
+                    '-InputDir', new File(installedApp.get().destinationDir, 'lib').absolutePath,
+                    '-MainJar', desktopMainJar.get(), '-MainClass', desktopMainClass.get(),
+                    '-Destination', desktopDestination.get().asFile.absolutePath,
+                    '-DesktopShortcut', desktopShortcut.get()
+        }
+    } else {
+        doFirst { throw new GradleException('Run packageDesktop on Windows to build the Windows application.') }
+    }
+}
