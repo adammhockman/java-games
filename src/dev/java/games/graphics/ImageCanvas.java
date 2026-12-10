@@ -7,6 +7,7 @@ import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
+import java.awt.geom.Ellipse2D;
 import java.awt.geom.Line2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
@@ -104,6 +105,13 @@ public final class ImageCanvas implements GameCanvas, AutoCloseable {
     @Override
     public void filledSquare(double x, double y, double halfLength) {
         pen.fill(bounds(x, y, halfLength, halfLength));
+    }
+
+    @Override
+    public void filledCircle(double x, double y, double radius) {
+        Ellipse2D circle = new Ellipse2D.Double();
+        circle.setFrame(bounds(x, y, radius, radius));
+        pen.fill(circle);
     }
 
     @Override

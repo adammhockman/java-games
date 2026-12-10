@@ -18,6 +18,7 @@ public interface GameCanvas {
         rectangle(x, y, halfLength, halfLength);
     }
     void filledSquare(double x, double y, double halfLength);
+    void filledCircle(double x, double y, double radius);
     void text(double x, double y, String text);
     void picture(double x, double y, String filename);
     void picture(double x, double y, String filename, double scaledWidth, double scaledHeight);

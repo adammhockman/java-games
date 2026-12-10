@@ -1,244 +1,260 @@
 package games.numberslide;
 
-import edu.princeton.cs.algs4.MinPQ;
-import edu.princeton.cs.algs4.Stack;
-
-import java.util.Comparator;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.concurrent.CancellationException;
 
 /**
- * Class implements the A* search algorithm for the Number Slide
- * puzzle game.
- * This implementation uses the manhattan distance to find the solution
- * to a given board configuration.
+ * Finds a shortest sequence of tile slides to the row-major goal with the blank
+ * in the lower right corner. Iterative-deepening A* (IDA*) searches one path at
+ * a time. Its lower bound is the total Manhattan distance of the numbered tiles.
  */
 public class Solver {
 
-    // caching variables
-    private int moves;
-    private boolean solvable;
-    private Stack<Board> solution;
+    /** Snapshot from which {@link #solution()} can replay the moves more than once. */
+    private final Board initial;
+
+    /** Row-major source squares of the solution, or null when parity rules out the goal. */
+    private final int[] moves;
 
     /**
-     * Private inner class Node used to implement and optimize the A*
-     * search algorithm.
-     * All fields are directly assigned and accessed.
-     * 0 - Board has associated with it:
-     * 1 - How many moves did it take to get to this board configuration
-     *     from the initial board
-     * 2 - Manhattan priority = moves + board's manhattan score
-     * 3 - Reference to the board that resulted in getting to this board
-     */
-    private static class Node {
-        Board board;
-        int moves;
-        int priority;
-        Node prev;
-    }
-
-
-/* **************************************************************************
- *            * Constructor (A* Implementation) *
- ***************************************************************************/
-
-    /**
-     * Implementation of the A* search algorithm to find (and show the steps
-     * leading to) the solution.
-     * Uses the manhattan priority function:
-     *   Priority(B) = Manhattan(B) + MovesFromRoot(B)
+     * Takes a snapshot of the initial board and solves it. Later changes to the
+     * player's board do not affect the returned solution.
      *
-     * @param initial initial Board to solve (root)
+     * @param initial starting board
+     * @throws IllegalArgumentException if the board is null or its tiles are invalid
+     * @throws CancellationException if the calling thread is interrupted
      */
     public Solver(Board initial) {
 
         if (initial == null)
             throw new IllegalArgumentException("Initial board provided is null");
 
-        // instantiate and initialize all search parameters
-        moves = -1;
-        solvable = true;
-        solution = new Stack<>();
-        MinPQ<Node> pq = init(initial);
-        MinPQ<Node> pqTwin = init(initial.twin());
-
-        // algorithm will break once finished
-        while (true) {
-            // de-queue the next node
-            Node searchNode = pq.delMin();
-            Node prevNode = searchNode.prev;
-            Board searchBoard = searchNode.board;
-
-            // if we are at the goal, break
-            if (searchBoard.isGoal()) {
-                solvable = true;
-                moves = searchNode.moves;
-                solution = findRoot(searchNode);
-                break;
-            }
-
-            // for each neighboring board of the current board
-            for (Board nbr : searchBoard.neighbors()) {
-                // optimization condition - don't place the board you just
-                // came from back onto the queue
-                if (prevNode == null || !prevNode.board.equals(nbr)) {
-                    Node tmp = new Node();
-                    tmp.board = nbr;
-                    tmp.prev = searchNode;
-                    tmp.moves = searchNode.moves + 1;
-                    tmp.priority = tmp.moves + nbr.manhattan();
-                    pq.insert(tmp);
-                }
-            }
-
-            // create twin search node and run in parallel to ensure runoff
-            // condition when a board is unsolvable
-            Node twinSearchNode = pqTwin.delMin();
-            Node twinPrevNode = twinSearchNode.prev;
-            Board twinSearchBoard = twinSearchNode.board;
-
-            // stop if twin board reaches the goal first
-            if (twinSearchBoard.isGoal()) {
-                solvable = false;
-                break;
-            }
-
-            // otherwise process just as above
-            for (Board tNbr : twinSearchBoard.neighbors()) {
-                if (twinPrevNode == null || !twinPrevNode.board.equals(tNbr)) {
-                    Node tmp = new Node();
-                    tmp.prev = twinSearchNode;
-                    tmp.board = tNbr;
-                    tmp.moves = twinSearchNode.moves + 1;
-                    tmp.priority = tmp.moves + tNbr.manhattan();
-                    pqTwin.insert(tmp);
-                }
-            }
-        }
+        this.initial = initial.copy();
+        this.moves = shortestMoves(this.initial.tileValues(), initial.dimension());
     }
 
-
-/* **************************************************************************
- *            * Accessor Methods *
- ***************************************************************************/
-
     /**
-     * Accessor method used to check whether a Solver instance is solvable.
-     * @return true if root board found the goal board first in constructor
+     * Indicates whether the initial board cannot reach the goal by legal slides.
+     *
+     * @return true if the starting arrangement has the wrong parity
      */
     public boolean unsolvable() {
 
-        return (!solvable);
-
+        return moves == null;
     }
 
     /**
-     * Returns an Iterable of Boards leading from the initial (root)
-     * board to the solution board, if solvable.
-     * Returns null if Board is unsolvable.
+     * Replays the shortest sequence as independent board snapshots. The first
+     * board is the starting position and the last board is the goal.
      *
-     * @return Iterable of Boards leading to solution from root
+     * @return boards in playback order, or null for an unsolvable puzzle
      */
     public Iterable<Board> solution() {
-        if (!solvable)
+
+        if (unsolvable())
             return null;
-        return solution;
-    }
 
-    /**
-     * Creates and returns an instance of the Comparator ByPriority.
-     * This allows for comparison of two custom inner search nodes.
-     *
-     * @return ByPriority a Comparator for our custom search node
-     */
-    private Comparator<Node> priority() {
-
-        return new ByPriority();
-
-    }
-
-    /**
-     * Private inner class used to create a comparator for our custom inner class Node.
-     * Compares by priority of Node.
-     */
-    private static class ByPriority implements Comparator<Node> {
-        public int compare(Node x, Node y) {
-            return Integer.compare(x.priority, y.priority);
+        Board board = initial.copy();
+        int size = board.dimension();
+        List<Board> boards = new ArrayList<>(moves.length + 1);
+        boards.add(board.copy());
+        for (int source : moves) {
+            board.zeroSwapTile(source / size, source % size);
+            boards.add(board.copy());
         }
+        return boards;
     }
 
     /**
-     * Private helper method used to implement the search algorithm.
-     * Initializes the root to be the Board provided,
-     * @param rootBoard the board to begin the search
-     * @return MinPQ of custom Node used to execute the algorithm in the constructor
-     */
-    private MinPQ<Node> init(Board rootBoard) {
-
-        Node rootNode = new Node();
-        rootNode.board = rootBoard;
-        rootNode.moves = 0;
-        rootNode.priority = rootBoard.manhattan();
-        rootNode.prev = null;
-        MinPQ<Node> pq = new MinPQ<>(priority());
-        pq.insert(rootNode);
-        return pq;
-
-    }
-
-    /**
-     * Private helper method used to return the solution path from the Board
-     * provided (root) to the solution.
+     * Searches a snapshot and returns the source square of each tile to slide
+     * into the blank. Squares are numbered in row-major order, starting at zero.
      *
-     * @param leaf the Node to begin the path to solution from
-     * @return Stack representing the sequence of Boards from leaf to solution
+     * @param tiles row-major tile values with zero for the blank
+     * @param size number of rows and columns
+     * @return a shortest sequence of slides, empty at the goal or null if unreachable
+     * @throws IllegalArgumentException if the tiles are not a permutation for this size
+     * @throws CancellationException if the calling thread is interrupted during the search
      */
-    private Stack<Board> findRoot(Node leaf) {
+    static int[] shortestMoves(int[] tiles, int size) {
 
-        Stack<Board> solution = new Stack<>();
-        Node tmp = leaf;
-        do {
-            solution.push(tmp.board);
-            tmp = tmp.prev;
-        } while (tmp != null);
-        return solution;
+        checkInterrupted();
+        if (!isSolvable(tiles, size))
+            return null;
 
+        return new Search(tiles, size).findMoves();
     }
 
+    /**
+     * Checks whether the position has the same parity as the goal. Count an
+     * inversion for each pair of numbered tiles that appears in reverse order.
+     * An odd-width board needs even inversion parity. For an even width, the
+     * inversion count plus the blank's row from the bottom (starting at one)
+     * must be odd.
+     *
+     * @param tiles row-major tile values with zero for the blank
+     * @param size number of rows and columns
+     * @return true if the goal is reachable
+     * @throws IllegalArgumentException if a tile is missing, duplicated or outside the board's range
+     */
+    static boolean isSolvable(int[] tiles, int size) {
 
-/* **************************************************************************
-             * Debug / Test Client
- ***************************************************************************/
+        if (size < 1 || tiles == null || tiles.length != (long) size * size)
+            throw new IllegalArgumentException("Tile count must match the square board size");
 
-    // DEBUG: Test Client
-    /*
-    public static void main(String[] args) {
+        boolean[] seen = new boolean[tiles.length];
+        boolean oddInversions = false;
+        int blankRowFromBottom = 0;
+        for (int square = 0; square < tiles.length; square++) {
+            int tile = tiles[square];
+            if (tile < 0 || tile >= tiles.length || seen[tile])
+                throw new IllegalArgumentException("Invalid or duplicate tile: " + tile);
+            seen[tile] = true;
 
-        // create initial board from file
-        String puzzleFileName = "puzzles/puzzle3x3-10.txt";
-
-        System.out.println("Welcome");
-
-        In in = new In(puzzleFileName);
-        int n = Integer.parseInt(in.readLine());
-        Tile[][] tiles = new Tile[n][n];
-        for (int i = 0; i < n; i++)
-            for (int j = 0; j < n; j++)
-                tiles[i][j] = new Tile(in.readInt(), n);
-        Board initial = new Board(tiles);
-
-        // solve the puzzle
-        Solver solver = new Solver(initial);
-
-        // print solution to standard output
-        if (!solver.isSolvable())
-            StdOut.println("No solution possible");
-        else {
-            StdOut.println("Minimum number of moves = " + solver.moves());
-            for (Board board : solver.solution())
-                StdOut.println(board);
+            if (tile == 0) {
+                blankRowFromBottom = size - square / size;
+                continue;
+            }
+            for (int earlier = 0; earlier < square; earlier++) {
+                if (tiles[earlier] > tile)
+                    oddInversions = !oddInversions;
+            }
         }
 
+        if (size % 2 == 1)
+            return !oddInversions;
 
+        return oddInversions == (blankRowFromBottom % 2 == 0);
     }
-     */
 
+    /** Allows the worker to abandon a search without clearing its interrupt flag. */
+    private static void checkInterrupted() {
+
+        if (Thread.currentThread().isInterrupted())
+            throw new CancellationException("Number Slide solve cancelled");
+    }
+
+    /**
+     * Holds one mutable arrangement for IDA*. Only the tiles, the current path
+     * and board geometry are stored. Display boards are unnecessary during search.
+     */
+    private static class Search {
+
+        /** Successful search result, distinct from every nonnegative cost bound. */
+        private static final int FOUND = -1;
+
+        /** Current arrangement in row-major order, with zero at the blank. */
+        private final int[] tiles;
+
+        /** Manhattan contribution of a numbered tile at a given row-major square. */
+        private final int[][] distance;
+
+        /** Squares from which a tile can legally slide into each blank position. */
+        private final int[][] neighbors;
+
+        /** Source square of each slide along the path explored in the current iteration. */
+        private int[] path;
+
+        /**
+         * Precomputes legal blank moves and each tile's distance from every square.
+         *
+         * @param initial validated starting arrangement in row-major order
+         * @param size number of rows and columns
+         */
+        private Search(int[] initial, int size) {
+
+            tiles = initial.clone();
+            neighbors = new int[tiles.length][];
+            distance = new int[tiles.length][tiles.length];
+
+            for (int square = 0; square < tiles.length; square++) {
+                int row = square / size;
+                int col = square % size;
+                int[] adjacent = new int[4];
+                int count = 0;
+                if (row > 0)        adjacent[count++] = square - size;
+                if (row < size - 1) adjacent[count++] = square + size;
+                if (col > 0)        adjacent[count++] = square - 1;
+                if (col < size - 1) adjacent[count++] = square + 1;
+                neighbors[square] = Arrays.copyOf(adjacent, count);
+
+                for (int tile = 1; tile < tiles.length; tile++) {
+                    int goalRow = (tile - 1) / size;
+                    int goalCol = (tile - 1) % size;
+                    distance[tile][square] = Math.abs(row - goalRow) + Math.abs(col - goalCol);
+                }
+            }
+        }
+
+        /**
+         * Starts at the Manhattan lower bound and raises the limit to the lowest
+         * cost that the previous iteration pruned. Since the lower bound never
+         * overestimates, the first goal reached has the fewest possible slides.
+         *
+         * @return source squares of the tiles along the winning path
+         */
+        private int[] findMoves() {
+
+            int blank = 0;
+            int manhattan = 0;
+            for (int square = 0; square < tiles.length; square++) {
+                if (tiles[square] == 0)
+                    blank = square;
+                else
+                    manhattan += distance[tiles[square]][square];
+            }
+
+            int bound = manhattan;
+            while (true) {
+                path = new int[bound];
+                int nextBound = search(blank, -1, 0, manhattan, bound);
+                if (nextBound == FOUND)
+                    return path;
+                bound = nextBound;
+            }
+        }
+
+        /**
+         * Tries each legal slide, then undoes it before trying its sibling.
+         * Only the moving tile changes its contribution to the Manhattan sum.
+         * Reversing the last slide immediately cannot appear on a shortest path.
+         *
+         * @param blank current empty square
+         * @param previous blank square before the previous slide, or -1 at the start
+         * @param depth number of slides made
+         * @param manhattan remaining Manhattan distance
+         * @param bound largest estimated total move count admitted in this iteration
+         * @return FOUND at the goal, or the smallest estimated cost above the bound
+         */
+        private int search(int blank, int previous, int depth, int manhattan, int bound) {
+
+            checkInterrupted();
+            int cost = depth + manhattan;
+            if (cost > bound)
+                return cost;
+            if (manhattan == 0)
+                return FOUND;
+
+            int nextBound = Integer.MAX_VALUE;
+            for (int source : neighbors[blank]) {
+                if (source == previous)
+                    continue;
+
+                int tile = tiles[source];
+                int nextDistance = manhattan - distance[tile][source] + distance[tile][blank];
+                tiles[blank] = tile;
+                tiles[source] = 0;
+                path[depth] = source;
+                int result = search(source, blank, depth + 1, nextDistance, bound);
+                tiles[source] = tile;
+                tiles[blank] = 0;
+
+                if (result == FOUND)
+                    return FOUND;
+                nextBound = Math.min(nextBound, result);
+            }
+            return nextBound;
+        }
+    }
 }

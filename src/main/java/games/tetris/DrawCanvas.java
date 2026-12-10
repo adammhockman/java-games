@@ -28,6 +28,7 @@ record DrawCanvas(Draw draw) implements GameCanvas {
     @Override public void line(double x0, double y0, double x1, double y1) { draw.line(x0, y0, x1, y1); }
     @Override public void square(double x, double y, double halfSize) { draw.square(x, y, halfSize); }
     @Override public void filledSquare(double x, double y, double halfSize) { draw.filledSquare(x, y, halfSize); }
+    @Override public void filledCircle(double x, double y, double radius) { draw.filledCircle(x, y, radius); }
     @Override public void rectangle(double x, double y, double halfWidth, double halfHeight) {
         draw.rectangle(x, y, halfWidth, halfHeight);
     }
