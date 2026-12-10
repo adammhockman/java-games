@@ -1,0 +1,7 @@
+.gradle/
+# This checkout's optional org.gradle.java.home override contains a local path.
+/gradle.properties
+build/
+out/
+.idea/
+*.iml
