@@ -2,8 +2,14 @@ package games.numberslide;
 
 import edu.princeton.cs.algs4.StdRandom;
 
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
-import java.util.Locale;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -14,13 +20,16 @@ final class SolverChecks {
 
     /**
      * Replays the routes returned by the production search. The shallow boards
-     * have independently known distances. The larger collection covers every
-     * starting position available from the game's 4x4 and 5x5 menus.
+     * have independently known distances. Every board offered by the new game
+     * menu must have a unique layout and its advertised shortest distance.
      *
+     * @return tile arrangements and verified move counts for the menu checks
+     * @throws IOException if a packaged corpus cannot be read
      * @throws InterruptedException if the developer run is interrupted
      */
-    static void run() throws InterruptedException {
+    static Map<String, Integer> run() throws IOException, InterruptedException {
 
+        Map<String, Integer> corpus = new HashMap<>();
         for (int size = 3; size <= 5; size++) {
             Board goal = Board.identity(size);
             checkRoute(goal, 0);
@@ -31,24 +40,86 @@ final class SolverChecks {
             int[] impossible = goal.twin().tileValues();
             if (Solver.isSolvable(impossible, size) || Solver.shortestMoves(impossible, size) != null)
                 throw new IllegalStateException("Accepted an unreachable " + size + "x" + size + " board.");
+
+            checkCorpus(size, corpus);
         }
 
         StdRandom.setSeed(42L);
         for (int sample = 0; sample < 12; sample++)
             checkRoute(Board.createBoard(3), -1);
 
-        for (int size = 4; size <= 5; size++) {
-            int first = size == 4 ? 1 : 0;
-            int last = size == 4 ? 74 : 99;
-            String group = "puzzle" + size + "x" + size;
-            for (int id = first; id <= last; id++) {
-                String file = String.format(Locale.ROOT, "puzzles/%s/medium/%s_medium%02d.txt", group, group, id);
-                checkRoute(new Board(file), -1);
+        checkSearchCancellation();
+        System.out.println("Verified shortest solutions for " + corpus.size() + " distinct menu boards.");
+        return corpus;
+    }
+
+    /**
+     * Reads the shipped resource independently of the game's selection code,
+     * then solves and replays every row to check its recorded distance.
+     */
+    private static void checkCorpus(int size, Map<String, Integer> corpus) throws IOException {
+
+        String resource = "/puzzles/corpus/" + size + "x" + size + ".txt";
+        InputStream stream = SolverChecks.class.getResourceAsStream(resource);
+        if (stream == null)
+            throw new IllegalStateException("Missing playable corpus: " + resource);
+
+        int[] counts = new int[Difficulty.values().length];
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+            String line;
+            int lineNumber = 0;
+            while ((line = reader.readLine()) != null) {
+                lineNumber++;
+                line = line.strip();
+                if (line.isEmpty() || line.startsWith("#"))
+                    continue;
+
+                String[] fields = line.split("\\s+");
+                if (fields.length != size * size + 1)
+                    throw new IllegalStateException("Wrong number of tiles in " + resource + " at line " + lineNumber);
+                int moves = Integer.parseInt(fields[0]);
+                int[] tiles = new int[size * size];
+                for (int i = 0; i < tiles.length; i++)
+                    tiles[i] = Integer.parseInt(fields[i + 1]);
+                if (moves <= 0 || corpus.putIfAbsent(Arrays.toString(tiles), moves) != null)
+                    throw new IllegalStateException("Invalid distance or duplicate in " + resource + " at line " + lineNumber);
+                checkRoute(tiles, size, moves);
+                counts[Difficulty.forMoves(moves).ordinal()]++;
             }
         }
 
-        checkSearchCancellation();
-        System.out.println("Verified shortest-path fixtures at all three sizes and replayed all 174 larger menu puzzles.");
+        StdRandom.setSeed(42L);
+        for (Difficulty difficulty : Difficulty.values()) {
+            if (counts[difficulty.ordinal()] == 0)
+                throw new IllegalStateException("No playable " + difficulty + " boards for size " + size);
+
+            int[] first = Board.createBoard(size, difficulty).tileValues();
+            checkDifficulty(corpus, first, difficulty);
+            boolean varied = false;
+            for (int draw = 0; draw < 32; draw++) {
+                int[] selected = Board.createBoard(size, difficulty).tileValues();
+                checkDifficulty(corpus, selected, difficulty);
+                if (!Arrays.equals(first, selected))
+                    varied = true;
+            }
+            if (counts[difficulty.ordinal()] > 1 && !varied)
+                throw new IllegalStateException("The menu repeatedly returned the same " + difficulty + " board.");
+        }
+    }
+
+    /** Checks a selected layout against both the distributed corpus and the menu's difficulty bands. */
+    static void checkDifficulty(Map<String, Integer> corpus, int[] tiles, Difficulty difficulty) {
+
+        Integer moves = corpus.get(Arrays.toString(tiles));
+        if (moves == null)
+            throw new IllegalStateException("Selected board did not come from the packaged corpus.");
+        boolean inRange = switch (difficulty) {
+            case EASY -> moves >= 1 && moves <= 12;
+            case MEDIUM -> moves >= 13 && moves <= 24;
+            case HARD -> moves >= 25;
+        };
+        if (!inRange)
+            throw new IllegalStateException("Selected " + difficulty + " board takes " + moves + " moves.");
     }
 
     /**
@@ -80,26 +151,33 @@ final class SolverChecks {
      */
     private static void checkRoute(Board board, int expectedMoves) {
 
-        int size = board.dimension();
-        int[] tiles = board.tileValues();
+        checkRoute(board.tileValues(), board.dimension(), expectedMoves);
+    }
+
+    /** Solves the row-major input, independently validating the route and goal. */
+    private static void checkRoute(int[] tiles, int size, int expectedMoves) {
+
+        int[] replay = tiles.clone();
         int[] route = Solver.shortestMoves(tiles, size);
-        if (!Arrays.equals(tiles, board.tileValues()))
+        if (!Arrays.equals(tiles, replay))
             throw new IllegalStateException("The search changed its caller's board.");
         if (route == null || (expectedMoves >= 0 && route.length != expectedMoves))
-            throw new IllegalStateException("Wrong solution length for board:\n" + board);
+            throw new IllegalStateException("Wrong solution length for board " + Arrays.toString(tiles));
 
-        int blank = board.getZeroRow() * size + board.getZeroCol();
+        int blank = 0;
+        while (replay[blank] != 0)
+            blank++;
         for (int source : route) {
-            if (source < 0 || source >= tiles.length
+            if (source < 0 || source >= replay.length
                     || Math.abs(source / size - blank / size) + Math.abs(source % size - blank % size) != 1)
                 throw new IllegalStateException("Solution crossed a row boundary or skipped a tile.");
-            tiles[blank] = tiles[source];
-            tiles[source] = 0;
+            replay[blank] = replay[source];
+            replay[source] = 0;
             blank = source;
         }
-        for (int index = 0; index < tiles.length; index++) {
-            if (tiles[index] != (index + 1) % tiles.length)
-                throw new IllegalStateException("Solution did not reach the goal:\n" + board);
+        for (int index = 0; index < replay.length; index++) {
+            if (replay[index] != (index + 1) % replay.length)
+                throw new IllegalStateException("Solution did not reach the goal from " + Arrays.toString(tiles));
         }
     }
 

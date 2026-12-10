@@ -32,6 +32,10 @@ final class StdDrawCanvas implements GameCanvas {
         StdDraw.rectangle(x, y, halfWidth, halfHeight);
     }
 
+    @Override public void filledRectangle(double x, double y, double halfWidth, double halfHeight) {
+        StdDraw.filledRectangle(x, y, halfWidth, halfHeight);
+    }
+
     @Override public void square(double x, double y, double halfLength) {
         StdDraw.square(x, y, halfLength);
     }

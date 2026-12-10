@@ -8,6 +8,7 @@ import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 /** Drives the Number Slide menu and board with game coordinates on an in-memory canvas. */
@@ -28,18 +29,19 @@ public final class NumberSlidePreview {
      */
     public static void run(Path outputDirectory) throws IOException, InterruptedException {
 
-        SolverChecks.run();
+        Map<String, Integer> corpus = SolverChecks.run();
         try (ImageCanvas canvas = new ImageCanvas(NumberDisplay.CANVAS_WIDTH_PIXELS,
                 NumberDisplay.CANVAS_HEIGHT_PIXELS, NumberDisplay.CANVAS_XSCALE, NumberDisplay.CANVAS_YSCALE)) {
             NumberDisplay display = new NumberDisplay(canvas);
             display.drawNewGameMenu();
             ImageIO.write(canvas.image(), "png", outputDirectory.resolve("number-slide-menu.png").toFile());
 
-            // Pick the same bundled 4x4 puzzle in each unattended JVM.
             StdRandom.setSeed(42L);
-            if (!display.selectGridAt(11.0 / 25, 7.5 / 25)) {
-                throw new IllegalStateException("Number Slide did not accept a click on the 4x4 menu option.");
+            for (int size = 3; size <= 5; size++) {
+                for (Difficulty difficulty : Difficulty.values())
+                    chooseGame(display, size, difficulty, corpus);
             }
+            chooseGame(display, GRID_SIZE, Difficulty.MEDIUM, corpus);
             display.refresh();
             slideTileIntoBlank(display);
             display.refreshAnimated();
@@ -48,6 +50,35 @@ public final class NumberSlidePreview {
             for (int size = 3; size <= 5; size++)
                 checkPlayback(display, canvas, size);
         }
+    }
+
+    /**
+     * Clicks the two choices and Play, then looks up the resulting on-screen
+     * tiles in the independently verified corpus.
+     */
+    private static void chooseGame(NumberDisplay display, int size, Difficulty difficulty,
+                                   Map<String, Integer> corpus) {
+
+        double sizeX = 0.215 + (size - 3) * 0.225;
+        double levelX = switch (difficulty) {
+            case EASY -> 0.215;
+            case MEDIUM -> 0.440;
+            case HARD -> 0.665;
+        };
+        if (display.handleMenuClick(sizeX, 0.565) || display.handleMenuClick(levelX, 0.310))
+            throw new IllegalStateException("A menu choice started the board before Play.");
+        if (!display.handleMenuClick(0.440, 0.155))
+            throw new IllegalStateException("Play did not start the selected board.");
+        if (display.clickCol(NumberDisplay.boardXMax - 0.001) != size - 1)
+            throw new IllegalStateException("Play opened the wrong board size.");
+
+        int[] tiles = new int[size * size];
+        for (int i = 0; i < tiles.length; i++) {
+            Tile tile = display.getTile(i / size, i % size);
+            if (tile != null)
+                tiles[i] = tile.val();
+        }
+        SolverChecks.checkDifficulty(corpus, tiles, difficulty);
     }
 
     /** Clicks a tile beside the blank and checks the two affected board positions. */

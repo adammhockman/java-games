@@ -45,6 +45,15 @@ tasks.register('runDev', JavaExec) {
     environment 'JAVA_GAMES_UNATTENDED', '1'
 }
 
+tasks.register('generateCorpus', JavaExec) {
+    group = 'application'
+    description = 'Build a graded Number Slide puzzle corpus. Pass --args="--help" for options.'
+    classpath = sourceSets.dev.runtimeClasspath
+    mainClass = 'games.numberslide.BoardGenerator'
+    javaLauncher = gameJdk
+    systemProperty 'java.awt.headless', 'true'
+}
+
 def installedApp = tasks.named('installDist', Sync)
 def desktopMainJar = tasks.named('jar', Jar).flatMap { it.archiveFileName }
 def desktopMainClass = application.mainClass

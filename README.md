@@ -41,6 +41,10 @@ Double-click **Java Games** on your desktop to open the dashboard. The shortcut 
 
 For an app image without a desktop shortcut, run `.\gradlew.bat packageDesktop -PdesktopShortcut=false`. The script-based distribution is also available with `installDist`.
 
+## Number Slide puzzles
+
+Choose a board size and difficulty, then select **Start puzzle**. To build new starting boards or reproduce the bundled collection, follow the [Number Slide corpus guide](docs/number-slide-corpus.md).
+
 ## Add a game
 
 Put the game's Java classes in a package under `src/main/java/games/`. Give it a `public static void start()` method, add its landscape cover under `src/main/resources/arcade/`, and add one entry to the game list in [Launcher.java](src/main/java/games/launcher/Launcher.java). The new game automatically gets a playable tile in the dashboard.

@@ -103,6 +103,11 @@ public final class ImageCanvas implements GameCanvas, AutoCloseable {
     }
 
     @Override
+    public void filledRectangle(double x, double y, double halfWidth, double halfHeight) {
+        pen.fill(bounds(x, y, halfWidth, halfHeight));
+    }
+
+    @Override
     public void filledSquare(double x, double y, double halfLength) {
         pen.fill(bounds(x, y, halfLength, halfLength));
     }

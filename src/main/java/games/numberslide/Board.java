@@ -715,27 +715,17 @@ public class Board {
  * *************************************************************************/
 
     /**
-     * Creates a solvable starting board for the selected game size.
-     * A 3x3 game shuffles the tiles and corrects the parity, if necessary,
-     * by exchanging two numbered tiles. Larger games choose a bundled medium
-     * puzzle numbered 01 through 74 for 4x4, or 00 through 99 for 5x5.
+     * Creates an ungraded 3x3 shuffle, correcting its parity when necessary.
+     * For larger sizes the default difficulty is Medium. The player menu
+     * supplies an explicit difficulty to {@link #createBoard(int, Difficulty)}.
      *
      * @param size number of rows and columns
      * @return starting board, or null for an unsupported size
      */
     public static Board createBoard(int size) {
 
-        if (size == 5) {
-            int puzzleNumber = StdRandom.uniformInt(100);
-            String puzzleFile = String.format("puzzles/puzzle5x5/medium/puzzle5x5_medium%02d.txt", puzzleNumber);
-            return new Board(puzzleFile);
-        }
-
-        if (size == 4) {
-            int puzzleNumber = StdRandom.uniformInt(74) + 1;
-            String puzzleFile = String.format("puzzles/puzzle4x4/medium/puzzle4x4_medium%02d.txt", puzzleNumber);
-            return new Board(puzzleFile);
-        }
+        if (size == 4 || size == 5)
+            return createBoard(size, Difficulty.MEDIUM);
 
         if (size == 3) {
             Tile[][] tiles = new Tile[size][size];
@@ -762,6 +752,22 @@ public class Board {
         }
 
         return null;
+
+    }
+
+    /**
+     * Starts a puzzle with a previously measured shortest solution in the selected range.
+     *
+     * @param size side length, from three to five
+     * @param difficulty difficulty chosen by the player
+     * @return an independent board ready for play
+     * @throws IllegalArgumentException if the size or difficulty is unsupported
+     */
+    public static Board createBoard(int size, Difficulty difficulty) {
+
+        if (size < 3 || size > 5 || difficulty == null)
+            throw new IllegalArgumentException("Choose a grid size from 3 to 5 and a difficulty.");
+        return PuzzleCorpus.choose(size, difficulty);
 
     }
 
