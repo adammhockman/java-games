@@ -2,21 +2,16 @@ package games.numberslide;
 
 import edu.princeton.cs.algs4.StdDraw;
 
+import java.awt.event.KeyEvent;
+import java.util.concurrent.TimeUnit;
+
 /**
- * Implements the game dynamics for the Number Slide puzzle game.
- * (1) - Allows the user to choose the grid size and create a new game
- * (2) - Provides a click-based UI for the user to try to solve the game
- * (3) - Presents a visualization of the solution if the user desires
+ * Runs Number Slide's grid selection, player moves, and solution playback.
+ * The game thread owns all drawing and polls input between playback frames.
  */
 public class ThreadNumberGame {
 
-    // toggle for animating the tile swaps
-    private static final boolean ANIMATIONS = true;
-
-    // menu wait time
-    private static final int PAUSE_TIME = 100;
-
-    // reference to the number display, provides all control
+    /** Display containing the current board and, while solving, its playback state. */
     private final NumberDisplay display;
 
 
@@ -24,13 +19,20 @@ public class ThreadNumberGame {
  *            * Constructor and Accessor Methods *
  ***************************************************************************/
 
-    /**
-     * Simple constructor. Initializes a new NumberDisplay.
-     */
+    /** Creates a game using the interactive Number Slide display. */
     public ThreadNumberGame() {
 
-        this.display = new NumberDisplay();
+        this(new NumberDisplay());
+    }
 
+    /**
+     * Creates a controller for the given display.
+     *
+     * @param display display that receives player and playback actions
+     */
+    ThreadNumberGame(NumberDisplay display) {
+
+        this.display = display;
     }
 
 
@@ -38,100 +40,90 @@ public class ThreadNumberGame {
  *            * User Interface Methods *
  ***************************************************************************/
 
-    /**
-     * Method that is called when thread.start() is executed.
-     * Executes all control logic and is synchronized to allow
-     * other threads to interact with the Display.
-     * <p>
-     * Listens for mouse events corresponding to the clicking of
-     * tiles or menu icons.
-     * Performs all actions on the shared display.
-     */
-    public synchronized void run() {
-
-        // runs until user closes window
-        while (!Thread.interrupted()) {
-            // create a new game
-            display.startNewGame();
-
-            // show the new game setup
-            display.refresh();
-
-            // run the UI allowing for click events
-            runUI();
-        }
-
-    }
-
-    /**
-     * Listens for the following mouse events:
-     * (1) User clicks on new game
-     * (2) User clicks on solve
-     * (3) User clicks on tile adjacent to empty space
-     */
-    private synchronized void runUI() {
-
-        // until the board is in its goal state
-        while (!display.isGoal()) {
-
-            if (StdDraw.isMousePressed()) {
-                // mouse click (x,y)-coordinates
-                double x = StdDraw.mouseX();
-                double y = StdDraw.mouseY();
-
-                // listen for clicks inside board area
-                if (display.moveTileAt(x, y)) {
-                    if (ANIMATIONS)
-                        display.refreshAnimated();
-                    else
-                        display.refresh();
-                }
-
-                // listen for clicks inside solve icon area
-                if (display.clickSolutionBadge(x, y))
-                    display.runSolver();
-
-                // listen for clicks inside new game icon area
-                if (display.clickNewGameBadge(x, y))
-                    return;
-            }
-            // brief rest to avoid overloading CPU
-            sleep();
-        }
-        // once the board is in the goal position, invert the display
-        display.refreshInverted();
-
-        // listen for the user the select the new game icon
-        // allows them to look at the finished game before moving on
-        // when the method returns, the game goes back to new-game screen
-        while (true) {
-            if (StdDraw.isMousePressed()) {
-
-                double x = StdDraw.mouseX();
-                double y = StdDraw.mouseY();
-
-                if (display.clickNewGameBadge(x, y))
-                    return;
-            }
-            // brief pause to avoid overload
-            sleep();
-        }
-    }
-
-    /**
-     * Private helper method used to organize code for thread sleeping.
-     * In particular, catching Interruptions / Exceptions.
-     * Waits for the time set as a static constant PAUSE_TIME
-     */
-    private void sleep() {
+    /** Runs successive games until interrupted, releasing any active search on exit. */
+    public void run() {
 
         try {
-            Thread.sleep(PAUSE_TIME);
+            while (!Thread.currentThread().isInterrupted()) {
+                display.startNewGame();
+                if (Thread.currentThread().isInterrupted())
+                    return;
+                display.refresh();
+                runUI();
+            }
         } catch (InterruptedException e) {
-            System.out.println("Sleep interrupted.");
+            Thread.currentThread().interrupt();
+        } finally {
+            display.cancelSolver();
         }
-
     }
 
+    /**
+     * Samples each mouse press once, including when the player holds Solve
+     * down while the search finishes. A completed board remains on screen
+     * until the player selects New Game.
+     */
+    private void runUI() throws InterruptedException {
+
+        boolean mouseWasDown = true;
+        boolean showingGoal = false;
+        while (!Thread.currentThread().isInterrupted()) {
+            boolean mouseDown = StdDraw.isMousePressed();
+            if (mouseDown && !mouseWasDown && handleClick(StdDraw.mouseX(), StdDraw.mouseY()))
+                return;
+            mouseWasDown = mouseDown;
+
+            if (escapePressed())
+                display.cancelSolver();
+            display.advanceSolver(TimeUnit.NANOSECONDS.toMillis(System.nanoTime()));
+
+            if (!showingGoal && !display.isSolving() && display.isGoal()) {
+                display.refreshInverted();
+                showingGoal = true;
+            }
+            Thread.sleep(NumberDisplay.FRAME_TIME);
+        }
+    }
+
+    /**
+     * Dispatches one click on the puzzle or either badge. The Solve badge
+     * becomes Cancel throughout the search and solution playback.
+     *
+     * @param x horizontal click position in canvas coordinates
+     * @param y vertical click position in canvas coordinates
+     * @return true when the player asks to return to the grid selection screen
+     */
+    boolean handleClick(double x, double y) {
+
+        if (display.clickNewGameBadge(x, y)) {
+            display.cancelSolver();
+            return true;
+        }
+        if (display.clickSolutionBadge(x, y)) {
+            if (display.isSolving())
+                display.cancelSolver();
+            else if (!display.isGoal())
+                display.runSolver();
+        } else if (!display.isGoal() && display.moveTileAt(x, y)) {
+            display.refreshAnimated();
+        }
+        return false;
+    }
+
+    /**
+     * Reads both the pressed state and queued keystrokes so a brief Escape
+     * tap between two frames can still cancel playback.
+     *
+     * @return true when Escape is pressed or was typed since the last frame
+     */
+    private boolean escapePressed() {
+
+        boolean escape = StdDraw.isKeyPressed(KeyEvent.VK_ESCAPE);
+        while (StdDraw.hasNextKeyTyped()) {
+            if (StdDraw.nextKeyTyped() == KeyEvent.VK_ESCAPE)
+                escape = true;
+        }
+        return escape;
+    }
 
 }

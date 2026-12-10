@@ -14,33 +14,39 @@ import java.util.Iterator;
  */
 public class Board {
 
-    // the distance between tiles
+    /** Fraction of each grid square reserved for the gap between tiles. */
     private static final double TILE_BUFFER = 0.10;
 
-    // size of tile grid (number of rows and columns)
+    /** Number of rows and columns. */
     private final int size;
 
-    // (row, col) indexing of tile references
+    /** Tiles in row and column order, with a null entry for the blank. */
     private final Tile[][] tiles;
 
-    // cache the location of zero-tile for easy retrieval and animation
+    /** Current row of the blank. */
     private int zeroRow;
+    /** Current column of the blank. */
     private int zeroCol;
 
-    // cache the most recently swapped tile (for drawing with animations)
+    /** Tile whose most recent slide is being drawn. */
     private Tile swapTile;
 
-    // cache the distance used in the A* solver
+    /** Sum of the distances of the numbered tiles from their goal squares. */
     private int manhattanDistance;
 
-    // used for drawing the board
+    /** Left edge of the board in drawing coordinates. */
     private double xBoardMin;
+    /** Right edge of the board in drawing coordinates. */
     private double xBoardMax;
+    /** Lower edge of the board in drawing coordinates. */
     private double yBoardMin;
+    /** Upper edge of the board in drawing coordinates. */
     private double yBoardMax;
 
+    /** Whether to draw the tiles in their solved colors. */
     private boolean inverted;
 
+    /** Side length of one tile square in drawing coordinates. */
     private double gridSquareSize;
 
 
@@ -76,7 +82,6 @@ public class Board {
         // default inverted to false
         this.inverted = false;
 
-        // store the distance used in the Solver A* algorithm
         cacheDistance();
 
     }
@@ -89,27 +94,23 @@ public class Board {
     public Board(String puzzleFile) {
 
         In in = new In(puzzleFile);
-        int n = Integer.parseInt(in.readLine());
-
-        this.size = n;
-        this.tiles = new Tile[n][n];
-        for (int i = 0; i < n; i++) {
-            for (int j = 0; j < n; j++) {
-                int entry = in.readInt();
-                if (entry == 0) {
-                    tiles[i][j] = null;
-                    zeroRow = i;
-                    zeroCol = j;
-                    swapTile = null;
-                } else
-                    tiles[i][j] = new Tile(entry, n);
+        try {
+            this.size = Integer.parseInt(in.readLine());
+            this.tiles = new Tile[size][size];
+            for (int row = 0; row < size; row++) {
+                for (int col = 0; col < size; col++) {
+                    int entry = in.readInt();
+                    if (entry == 0) {
+                        zeroRow = row;
+                        zeroCol = col;
+                    } else
+                        tiles[row][col] = new Tile(entry, size);
+                }
             }
+        } finally {
+            in.close();
         }
 
-        // default inverted to false
-        this.inverted = false;
-
-        // store the distance used in the Solver A* algorithm
         cacheDistance();
 
     }
@@ -194,6 +195,36 @@ public class Board {
     }
 
     /**
+     * Takes a snapshot for the solver at the instant the player requests help.
+     * The search can move these values independently of the displayed tiles.
+     *
+     * @return tile numbers in row-major order, with zero for the blank
+     */
+    int[] tileValues() {
+
+        int[] values = new int[size * size];
+        for (int row = 0; row < size; row++) {
+            for (int col = 0; col < size; col++) {
+                if (tiles[row][col] != null)
+                    values[row * size + col] = tiles[row][col].val();
+            }
+        }
+        return values;
+
+    }
+
+    /**
+     * Copies the tile arrangement into an independent board.
+     *
+     * @return a board with the same numbered tiles and blank position
+     */
+    Board copy() {
+
+        return new Board(tiles);
+
+    }
+
+    /**
      * Accessor method used to obtain the manhattan distance for the current board.
      * Manhattan - sum of Manhattan distances between tiles and goal
      * @return int board manhattan score
@@ -210,8 +241,8 @@ public class Board {
  ***************************************************************************/
 
     /**
-     * Methods attempts to take the tile at location (row, col) and swap with
-     * the zero tile (blank space). Returns false if not adjacent to blank.
+     * Slides the tile at (row, col) into the blank if they share an edge.
+     * A successful slide also updates the distance and the tile to animate.
      *
      * @param row int row of tile to swap with zero tile
      * @param col int column of tile to swap with zero tile
@@ -219,46 +250,21 @@ public class Board {
      */
     public boolean zeroSwapTile(int row, int col) {
 
-        // trivial case: user clicks zero tile - return false
-        if (row == zeroRow && col == zeroCol)
+        if (row < 0 || row >= size || col < 0 || col >= size)
             return false;
 
-        // if the tile is not adjacent to zero, return false
-        if (!spaceAdjacent(row, col))
+        if (Math.abs(row - zeroRow) + Math.abs(col - zeroCol) != 1)
             return false;
 
-        // at this point we perform the swap operation:
-        // 1 - cache the tile value being swapped for later reference in animating
         swapTile = tiles[row][col];
-
-        // 2 - set zero tile to swap value and swap tile location to null
+        manhattanDistance -= manhattanTileDistance(row, col);
         tiles[zeroRow][zeroCol] = swapTile;
         tiles[row][col] = null;
+        manhattanDistance += manhattanTileDistance(zeroRow, zeroCol);
 
-        // 3 - update zero position caching
         zeroRow = row;
         zeroCol = col;
-
-        // cacheDistance();
         return true;
-
-    }
-
-    /**
-     * Private helper method used to check it the tile at (row, col) is
-     * adjacent to the zero-tile (blank space)
-     * @param row int row of the tile to check
-     * @param col int column of the tile to check
-     * @return true if tile at (row, col) is adjacent to blank space
-     */
-    private boolean spaceAdjacent(int row, int col) {
-
-        // check all neighboring boards to see if the zero-tile appears at (row, col)
-        for (Board board : neighbors()) {
-            if (board.getTile(row, col) == null)
-                return true;
-        }
-        return false;
 
     }
 
@@ -294,7 +300,7 @@ public class Board {
         private int zeroRow;
         private int zeroCol;
 
-        // constructor
+        /** Locates the blank before enumerating its adjacent squares. */
         private NeighborsIter() {
 
             this.totalNeighbors = 0;
@@ -386,8 +392,12 @@ public class Board {
 
                 }
 
-                // private helper method used to create a new Board that has the
-                // zero entry swapped with the entry at the row and col provided
+                /**
+                 * Creates a neighbor by sliding one tile into the blank.
+                 * @param row one-based row of the tile
+                 * @param col one-based column of the tile
+                 * @return the resulting independent board
+                 */
                 private Board swap(int row, int col) {
 
                     // create a new tile arrangement and copy from the Board
@@ -413,8 +423,12 @@ public class Board {
             };
         }
 
-        // private helper method used to determine if a given row and col
-        // correspond to a corner location
+        /**
+         * Checks whether a one-based tile location falls inside the board.
+         * @param row one-based row
+         * @param col one-based column
+         * @return true if the location is on the board
+         */
         private boolean isValidTileLocation(int row, int col) {
 
             boolean validRow = (1 <= row) && (row <= size);
@@ -479,6 +493,11 @@ public class Board {
         draw(StdDrawCanvas.interactive());
     }
 
+    /**
+     * Draws the current tile arrangement on the supplied surface.
+     *
+     * @param canvas destination for the board
+     */
     void draw(GameCanvas canvas) {
 
         // DEBUG - draw grid layout
@@ -497,6 +516,7 @@ public class Board {
      * Basic design: gold border and text, black inside
      * Inverted basic design: black border and text, gold inside
      *
+     * @param canvas destination for the tile
      * @param row int row of tile to be drawn
      * @param col int column of tile to be drawn
      */
@@ -519,9 +539,7 @@ public class Board {
  ***************************************************************************/
 
     /**
-     * Main draw method when using ANIMATIONS. This toggle is set in the
-     * NumberDisplay class.
-     * Draws the result of a swap at proportion t of the total swap time.
+     * Draws one frame of the most recent slide on the interactive canvas.
      *
      * @param t the proportion of the swap progression to be shown
      */
@@ -529,6 +547,12 @@ public class Board {
         drawAnimated(StdDrawCanvas.interactive(), t);
     }
 
+    /**
+     * Draws the moving tile between its previous square and its destination.
+     *
+     * @param canvas destination for the board
+     * @param t fraction of the slide completed, from zero to one
+     */
     void drawAnimated(GameCanvas canvas, double t) {
 
         // draw grid squares animated
@@ -543,12 +567,9 @@ public class Board {
     }
 
     /**
-     * Private helper method called when using ANIMATIONS.
-     * Draws the tile at location (endRow, endCol).
-     * If the tile is the swapTile, then it draws the tile swap progression
-     * at time proportion t.
-     * Think: START-POS + t * (END-POS - START-POS)
+     * Interpolates the tile's position from the current blank to its new square.
      *
+     * @param canvas destination for the tile
      * @param endRow the ending position row of swap tile
      * @param endCol the ending position column of swap tile
      * @param t proportion of swap progression to draw
@@ -582,11 +603,8 @@ public class Board {
  ***************************************************************************/
 
     /**
-     * Public method called by the constructor and update methods to cache the
-     * A* search algorithm distance heuristic.
-     * This implementation uses the manhattan distance.
-     * The manhattan distance of a board is the sum of the individual tile
-     * manhattan distances.
+     * Recalculates the total Manhattan distance of the numbered tiles.
+     * A subsequent slide updates just the contribution of the moved tile.
      */
     public void cacheDistance() {
 
@@ -658,7 +676,6 @@ public class Board {
 
     /**
      * Used to compare two board instances to see if their tile configurations are the same.
-     * Used in the Solver algorithm to optimize performance.
      * @param y Object is cast immediately to type Board
      * @return true if tile configurations are identical (based on tile values)
      */
@@ -698,30 +715,30 @@ public class Board {
  * *************************************************************************/
 
     /**
-     * Used to generate a (**solvable**) new board of size provided.
-     * Random in the 3x3 case, but pre-computed in the 4x4 and 5x5 case
-     * @param size int grid size number of rows and columns
-     * @return Board reference to new board created
+     * Creates a solvable starting board for the selected game size.
+     * A 3x3 game shuffles the tiles and corrects the parity, if necessary,
+     * by exchanging two numbered tiles. Larger games choose a bundled medium
+     * puzzle numbered 01 through 74 for 4x4, or 00 through 99 for 5x5.
+     *
+     * @param size number of rows and columns
+     * @return starting board, or null for an unsupported size
      */
     public static Board createBoard(int size) {
 
-        Tile[][] tiles = new Tile[size][size];
-        int TOTAL_BOARDS = 100;
-
         if (size == 5) {
-            int puzzleNumber = StdRandom.uniformInt(TOTAL_BOARDS);
+            int puzzleNumber = StdRandom.uniformInt(100);
             String puzzleFile = String.format("puzzles/puzzle5x5/medium/puzzle5x5_medium%02d.txt", puzzleNumber);
             return new Board(puzzleFile);
         }
 
         if (size == 4) {
-            int totalBoards = 74;
-            int puzzleNumber = StdRandom.uniformInt(totalBoards) + 1;
+            int puzzleNumber = StdRandom.uniformInt(74) + 1;
             String puzzleFile = String.format("puzzles/puzzle4x4/medium/puzzle4x4_medium%02d.txt", puzzleNumber);
             return new Board(puzzleFile);
         }
 
         if (size == 3) {
+            Tile[][] tiles = new Tile[size][size];
             ArrayList<Integer> tileValues = new ArrayList<>();
             for (int i = 0; i < size * size; i++) {
                 tileValues.add(i);
@@ -738,12 +755,10 @@ public class Board {
                 }
             }
 
-            Board testBoard = new Board(tiles);
-            Solver solver = new Solver(testBoard);
-            if (solver.unsolvable())
-                testBoard = testBoard.twin();
-
-            return testBoard;
+            Board board = new Board(tiles);
+            if (!Solver.isSolvable(board.tileValues(), size))
+                return board.twin();
+            return board;
         }
 
         return null;

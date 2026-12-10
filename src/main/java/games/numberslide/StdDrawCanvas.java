@@ -40,6 +40,10 @@ final class StdDrawCanvas implements GameCanvas {
         StdDraw.filledSquare(x, y, halfLength);
     }
 
+    @Override public void filledCircle(double x, double y, double radius) {
+        StdDraw.filledCircle(x, y, radius);
+    }
+
     @Override public void text(double x, double y, String text) {
         StdDraw.text(x, y, text);
     }

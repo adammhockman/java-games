@@ -6,13 +6,11 @@ import edu.princeton.cs.algs4.StdRandom;
 import java.util.HashSet;
 
 /**
- * Class used to generate new puzzle boards and write them to disk.
- * For the 3x3 case, we can use total randomness.
- * For the 4x4 and up case, however, the complexity becomes too large
- * for the solver.
- * Instead we start with the goal board, and perform a pre-set number
- * of random tile swaps to arrive at a board configuration.
- * We can then write this to disk to be used later for loading new games.
+ * Builds puzzle files by starting at the goal and sliding randomly selected
+ * neighbors into the blank. Reversing those slides would reach the goal again,
+ * so every generated board is solvable. Medium puzzles use 80 random slides.
+ * Slides may undo earlier moves, so the shortest solution can be much shorter.
+ * The game chooses its larger starting boards from the saved medium puzzles.
  */
 public class BoardGenerator {
 
