@@ -1,5 +1,6 @@
 package games.launcher;
 
+import games.boggle.BoggleGame;
 import games.connectfour.ConnectFourGame;
 import games.graphics.WindowedSession;
 import games.lightsout.LightsOutGame;
@@ -32,8 +33,14 @@ public final class Launcher {
             new Game("number-slide", "Number Slide", "/arcade/number-slide.png", NumberSlideGame::start),
             new Game("lights-out", "Lights Out", "/arcade/lights-out.png", LightsOutGame::start),
             new Game("connect-four", "Connect Four", "/arcade/connect-four.png", ConnectFourGame::start),
-            new Game("tower-defense", "Tower Defense", "/arcade/tower-defense.png", TowerDefenseGame::start)
+            new Game("tower-defense", "Tower Defense", "/arcade/tower-defense.png", TowerDefenseGame::start),
+            new Game("boggle", "Boggle", "/arcade/boggle.png", BoggleGame::start)
     );
+
+    /** Leaves both rows of game covers in reach on a full-size desktop. */
+    static Dimension librarySize() {
+        return new Dimension(1040, GAMES.size() > 3 ? 850 : 710);
+    }
 
     private final JFrame window = new JFrame("Java Games");
     private final Set<Process> children = ConcurrentHashMap.newKeySet();
@@ -85,7 +92,8 @@ public final class Launcher {
         window.setIconImage(new ImageIcon(Launcher.class.getResource("/arcade/java-games.png")).getImage());
         window.setContentPane(library.inScrollPane());
         Rectangle screen = GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
-        Dimension size = new Dimension(Math.min(1040, screen.width), Math.min(710, screen.height));
+        Dimension preferred = librarySize();
+        Dimension size = new Dimension(Math.min(preferred.width, screen.width), Math.min(preferred.height, screen.height));
         window.setMinimumSize(new Dimension(Math.min(420, size.width), Math.min(380, size.height)));
         window.setSize(size);
         window.setLocationRelativeTo(null);

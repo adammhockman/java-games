@@ -63,6 +63,12 @@ Choose an opponent difficulty and drop counters into the seven-column rack. Make
 
 Open **Tower Defense** to play **Glasshouse Guard**. Spend dew on thorn spires, slowing frost bells, or sun orchids with splash damage. The dotted line shows the route to the Heartbloom. Placing or uprooting a plant changes the route, even during a wave. Keep a passage open and protect the Heartbloom through all six waves.
 
+## Boggle
+
+Choose a rival and start a three-minute round. Type a word and press Enter, or drag across neighboring dice and release. Use each die at most once per word. A Qu face supplies both letters. Longer words score more, and words both sides find cancel at the bell. Select a scorecard word to retrace it on the tray.
+
+The game validates words offline using the public-domain [ENABLE word list](src/main/resources/boggle/NOTICE.txt).
+
 ## Add a game
 
 Put the game's Java classes in a package under `src/main/java/games/`. Give it a `public static void start()` method, add its landscape cover under `src/main/resources/arcade/`, and add one entry to the game list in [Launcher.java](src/main/java/games/launcher/Launcher.java). The new game automatically gets a playable tile in the dashboard.

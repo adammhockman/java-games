@@ -1,5 +1,6 @@
 package games.launcher;
 
+import games.boggle.BogglePreview;
 import games.connectfour.ConnectFourPreview;
 import games.lightsout.LightsOutPreview;
 import games.numberslide.NumberSlidePreview;
@@ -67,6 +68,10 @@ public final class DevLauncher {
                         TowerDefensePreview.run(output);
                         return null;
                     });
+                    case "boggle" -> onEventThread(() -> {
+                        BogglePreview.run(output);
+                        return null;
+                    });
                     default -> throw new IllegalStateException("Missing offscreen exercise for " + game);
                 }
             }
@@ -80,7 +85,7 @@ public final class DevLauncher {
     private static BufferedImage paintDashboard(List<String> selectedGames) {
         List<JButton> tiles = Launcher.gameTiles((game, tile) -> selectedGames.add(game.id()));
         JScrollPane content = new ArcadeLibrary(tiles).inScrollPane();
-        content.setSize(1040, 710);
+        content.setSize(Launcher.librarySize());
         layoutTree(content);
         BufferedImage image = new BufferedImage(content.getWidth(), content.getHeight(), BufferedImage.TYPE_INT_RGB);
         Graphics2D graphics = image.createGraphics();
