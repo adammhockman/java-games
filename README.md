@@ -1,6 +1,6 @@
 # Java Games
 
-Run the launcher and choose **Tetris**, **Number Slide**, or **Lights Out**. Each game opens in its own window. Closing a game makes its tile available again. Closing the launcher ends any games it started.
+Choose a game from the dashboard. Each game opens in its own window. Closing a game makes its tile available again. Closing the launcher ends any games it started.
 
 ## Open in IntelliJ IDEA
 
@@ -29,7 +29,7 @@ The game lives in `src/main/`. The corpus generator and headless game checks liv
 .\gradlew.bat runDev --args="tetris"
 ```
 
-The first command paints the dashboard, exercises every game tile, and runs gameplay checks for each game. The second exercises Tetris on its own. You can also select `dashboard`, `number-slide`, or `lights-out`. Each invocation prints its own folder under `build/dev-preview/` with PNGs of what it drew.
+The first command paints the dashboard, exercises every game tile, and runs gameplay checks for each game. The second exercises Tetris on its own. Choose `dashboard` to preview the library or supply a game ID such as `connect-four` to exercise one game. Each invocation prints its own folder under `build/dev-preview/` with PNGs of what it drew.
 
 The developer task runs Java in headless mode. Swing paints the dashboard into an image, and the games send their drawing commands to an in-memory Java 2D canvas. Scripted moves call the game's own handlers. IntelliJ **Java Games** and the desktop shortcut still open the playable dashboard. Unattended runs, including Codex and Claude Code agent sessions, are blocked at the windowed entry points.
 
@@ -55,8 +55,12 @@ Select **Start Auto Play** on the opening screen or during a round. The auto pla
 
 Choose a grid from 3×3 to 7×7. Click a switch beneath a bulb to flip that bulb and each bulb directly connected to it by a wire. A wire glows when both ends are lit. Light every bulb to complete the circuit. **New circuit** deals fresh wiring and a solvable starting pattern at the current size.
 
+## Connect Four
+
+Choose an opponent difficulty and drop counters into the seven-column rack. Make an unbroken line of four horizontally, vertically, or diagonally before the computer does.
+
 ## Add a game
 
 Put the game's Java classes in a package under `src/main/java/games/`. Give it a `public static void start()` method, add its landscape cover under `src/main/resources/arcade/`, and add one entry to the game list in [Launcher.java](src/main/java/games/launcher/Launcher.java). The new game automatically gets a playable tile in the dashboard.
 
-The launcher runs each game in its own JVM so the dashboard can manage its window independently. To debug a game in IntelliJ, run `games.launcher.Launcher` with program arguments `--game tetris`, `--game number-slide`, or `--game lights-out` under the debugger. This uses the same startup method as clicking its tile.
+The launcher runs each game in its own JVM so the dashboard can manage its window independently. To debug a game in IntelliJ, run `games.launcher.Launcher` with `--game` followed by its registered ID, for example `--game connect-four`. This uses the same startup method as clicking its tile.
