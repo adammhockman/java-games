@@ -1,5 +1,6 @@
 package games.launcher;
 
+import games.connectfour.ConnectFourPreview;
 import games.lightsout.LightsOutPreview;
 import games.numberslide.NumberSlidePreview;
 import games.tetris.TetrisPreview;
@@ -30,8 +31,8 @@ public final class DevLauncher {
             throw new IllegalStateException("Offscreen development requires -Djava.awt.headless=true. Use gradlew runDev.");
         }
         String target = args.length == 0 ? "all" : args[0];
-        if (args.length > 1 || !List.of("all", "dashboard", "tetris", "number-slide", "lights-out").contains(target)) {
-            throw new IllegalArgumentException("Choose all, dashboard, tetris, number-slide, or lights-out.");
+        if (args.length > 1) {
+            throw new IllegalArgumentException("Choose one target: all, dashboard, or a game ID.");
         }
 
         Path base = Path.of(System.getProperty("javaGames.previewDir", "build/dev-preview"));
@@ -55,6 +56,10 @@ public final class DevLauncher {
                     case "number-slide" -> NumberSlidePreview.run(output);
                     case "lights-out" -> onEventThread(() -> {
                         LightsOutPreview.run(output);
+                        return null;
+                    });
+                    case "connect-four" -> onEventThread(() -> {
+                        ConnectFourPreview.run(output);
                         return null;
                     });
                     default -> throw new IllegalStateException("Missing offscreen exercise for " + game);
