@@ -16,6 +16,8 @@ public final class NumberSlidePreview {
     private static final int GRID_SIZE = 4;
     private static final double SOLVE_X = 3.4 / 25;
     private static final double SOLVE_Y = 2.4 / 25;
+    private static final long SLIDE_NANOS = TimeUnit.MILLISECONDS.toNanos(NumberDisplay.SLIDE_DURATION_MS);
+    private static final long PAUSE_NANOS = TimeUnit.MILLISECONDS.toNanos(NumberDisplay.SOLVER_PAUSE_MS);
 
     private NumberSlidePreview() {}
 
@@ -30,8 +32,8 @@ public final class NumberSlidePreview {
     public static void run(Path outputDirectory) throws IOException, InterruptedException {
 
         Map<String, Integer> corpus = SolverChecks.run();
-        try (ImageCanvas canvas = new ImageCanvas(NumberDisplay.CANVAS_WIDTH_PIXELS,
-                NumberDisplay.CANVAS_HEIGHT_PIXELS, NumberDisplay.CANVAS_XSCALE, NumberDisplay.CANVAS_YSCALE)) {
+        checkFrameDeadlines();
+        try (ImageCanvas canvas = newCanvas(); ImageCanvas reference = newCanvas()) {
             NumberDisplay display = new NumberDisplay(canvas);
             display.drawNewGameMenu();
             ImageIO.write(canvas.image(), "png", outputDirectory.resolve("number-slide-menu.png").toFile());
@@ -44,12 +46,37 @@ public final class NumberSlidePreview {
             chooseGame(display, GRID_SIZE, Difficulty.MEDIUM, corpus);
             display.refresh();
             slideTileIntoBlank(display);
-            display.refreshAnimated();
             ImageIO.write(canvas.image(), "png", outputDirectory.resolve("number-slide.png").toFile());
 
             for (int size = 3; size <= 5; size++)
-                checkPlayback(display, canvas, size);
+                checkPlayback(display, canvas, reference, size);
         }
+        System.out.printf("Verified linear player and solver slides at a %d FPS target, %d ms per slide, %d ms viewing pause.%n",
+                NumberDisplay.TARGET_FPS, NumberDisplay.SLIDE_DURATION_MS, NumberDisplay.SOLVER_PAUSE_MS);
+    }
+
+    /** Creates a windowless canvas with the interactive game's pixel dimensions and coordinate system. */
+    private static ImageCanvas newCanvas() {
+        return new ImageCanvas(NumberDisplay.CANVAS_WIDTH_PIXELS, NumberDisplay.CANVAS_HEIGHT_PIXELS,
+                NumberDisplay.CANVAS_XSCALE, NumberDisplay.CANVAS_YSCALE);
+    }
+
+    /** Checks that drawing uses part of the frame budget and that a late render can continue immediately. */
+    private static void checkFrameDeadlines() {
+
+        long period = Math.round((double) TimeUnit.SECONDS.toNanos(1) / NumberDisplay.TARGET_FPS);
+        long previous = 0;
+        int intervals = (int) Math.round((double) SLIDE_NANOS / period);
+        for (int frame = 0; frame < intervals; frame++) {
+            long next = ThreadNumberGame.nextFrameDeadline(previous, previous + period / 3);
+            if (next != previous + period)
+                throw new IllegalStateException("Drawing time stretched the target frame interval.");
+            previous = next;
+        }
+        long overdue = previous + period * 3 + period / 3;
+        long next = ThreadNumberGame.nextFrameDeadline(previous, overdue);
+        if (next != overdue || ThreadNumberGame.nextFrameDeadline(next, overdue + period / 3) != overdue + period)
+            throw new IllegalStateException("A late frame stalled or accumulated missed frame deadlines.");
     }
 
     /**
@@ -93,10 +120,15 @@ public final class NumberSlidePreview {
                 double cellHeight = (NumberDisplay.boardYMax - NumberDisplay.boardYMin) / GRID_SIZE;
                 double x = NumberDisplay.boardXMin + (fromCol + 0.5) * cellWidth;
                 double y = NumberDisplay.boardYMax - (row + 0.5) * cellHeight;
-                if (tile == null || !display.moveTileAt(x, y) || display.getTile(row, col) != tile
+                new ThreadNumberGame(display).handleClick(x, y, 0);
+                display.advanceAnimation(0);
+                if (tile == null || !display.isSliding() || display.getTile(row, col) != tile
                         || display.getTile(row, fromCol) != null) {
                     throw new IllegalStateException("Number Slide did not move the clicked tile into the blank.");
                 }
+                display.advanceAnimation(SLIDE_NANOS);
+                if (display.isSliding())
+                    throw new IllegalStateException("The player's slide exceeded its duration.");
                 return;
             }
         }
@@ -108,7 +140,8 @@ public final class NumberSlidePreview {
      * Resumes from the displayed position and watches the five remaining moves
      * using the game loop's clock rather than sleeping through each viewing pause.
      */
-    private static void checkPlayback(NumberDisplay display, ImageCanvas canvas, int size) throws InterruptedException {
+    private static void checkPlayback(NumberDisplay display, ImageCanvas canvas, ImageCanvas reference, int size)
+            throws InterruptedException {
 
         Board board = SolverChecks.sixMoveBoard(size);
         board.zeroSwapTile(size - 1, size - 2);
@@ -116,35 +149,43 @@ public final class NumberSlidePreview {
         ThreadNumberGame game = new ThreadNumberGame(display);
         double right = NumberDisplay.boardXMax - (NumberDisplay.boardXMax - NumberDisplay.boardXMin) / (2 * size);
         double bottom = NumberDisplay.boardYMin + (NumberDisplay.boardYMax - NumberDisplay.boardYMin) / (2 * size);
-        if (!display.moveTileAt(right, bottom))
+        game.handleClick(right, bottom, 0);
+        if (!display.isSliding())
             throw new IllegalStateException("Could not make the player move before solving.");
+        checkLinearSlide(display, board, canvas, reference, 0);
+        int[] moving = board.tileValues();
+        double cellWidth = (NumberDisplay.boardXMax - NumberDisplay.boardXMin) / size;
+        game.handleClick(right - cellWidth, bottom, SLIDE_NANOS * 4 / 5);
+        if (!display.isSliding() || !Arrays.equals(moving, board.tileValues()))
+            throw new IllegalStateException("A second player click changed the board before the slide settled.");
+        display.advanceAnimation(SLIDE_NANOS + NumberDisplay.FRAME_INTERVAL_NANOS);
+        if (display.isSliding())
+            throw new IllegalStateException("A late frame did not settle the player's slide.");
+        checkBoardFrame(board, canvas, reference, 1.0);
 
         int[] start = board.tileValues();
         display.refresh();
         int[] solveFooter = footerPixels(canvas);
-        game.handleClick(SOLVE_X, SOLVE_Y);
+        game.handleClick(SOLVE_X, SOLVE_Y, 0);
         if (!display.isSolving())
             throw new IllegalStateException("The Solve Puzzle badge did not start a search.");
         int[] cancelFooter = footerPixels(canvas);
         checkButtonChange(display, canvas.image(), solveFooter, cancelFooter);
-        if (!game.handleClick(18.4 / 25, 2.25 / 25))
+        if (!game.handleClick(18.4 / 25, 2.25 / 25, 0))
             throw new IllegalStateException("New Game did not leave the active solve.");
-        display.advanceSolver(1000);
+        display.advanceAnimation(PAUSE_NANOS + SLIDE_NANOS);
         if (display.isSolving() || !Arrays.equals(start, board.tileValues()))
             throw new IllegalStateException("Cancelling a search changed the displayed board.");
 
         try {
             long now = startFirstSlide(game, display, board);
-            int[] firstFrame = pixels(canvas);
-            display.advanceSolver(now + 75);
-            if (Arrays.equals(firstFrame, pixels(canvas)))
-                throw new IllegalStateException("The tile did not animate between its two positions.");
+            checkLinearSlide(display, board, canvas, reference, now);
             if (!Arrays.equals(cancelFooter, footerPixels(canvas)))
                 throw new IllegalStateException("A solution slide changed the Cancel button or its surroundings.");
 
             int[] stopped = board.tileValues();
-            game.handleClick(SOLVE_X, SOLVE_Y);
-            display.advanceSolver(now + 1000);
+            game.handleClick(SOLVE_X, SOLVE_Y, now + SLIDE_NANOS * 4 / 5);
+            display.advanceAnimation(now + PAUSE_NANOS + SLIDE_NANOS);
             if (display.isSolving() || !Arrays.equals(stopped, board.tileValues()))
                 throw new IllegalStateException("Cancelled playback moved another tile.");
             if (!Arrays.equals(solveFooter, footerPixels(canvas)))
@@ -153,12 +194,16 @@ public final class NumberSlidePreview {
             now = startFirstSlide(game, display, board);
             for (int move = 1; move <= 5; move++) {
                 int[] current = board.tileValues();
-                display.advanceSolver(now + 150);
-                display.advanceSolver(now + 649);
-                if (!display.isSolving() || !Arrays.equals(current, board.tileValues()))
-                    throw new IllegalStateException("Playback skipped the 500 ms viewing pause.");
-                now += 650;
-                display.advanceSolver(now);
+                display.advanceAnimation(now + SLIDE_NANOS);
+                if (display.isSliding())
+                    throw new IllegalStateException("The solver's slide exceeded its duration.");
+                if (PAUSE_NANOS > 0) {
+                    display.advanceAnimation(now + SLIDE_NANOS + PAUSE_NANOS - 1);
+                    if (!display.isSolving() || !Arrays.equals(current, board.tileValues()))
+                        throw new IllegalStateException("Playback skipped a settled board's viewing pause.");
+                }
+                now += SLIDE_NANOS + PAUSE_NANOS;
+                display.advanceAnimation(now);
                 if (move < 5 && Arrays.equals(current, board.tileValues()))
                     throw new IllegalStateException("The next solution slide did not start.");
             }
@@ -167,6 +212,33 @@ public final class NumberSlidePreview {
         } finally {
             display.cancelSolver();
         }
+    }
+
+    /** Samples unevenly spaced updates against the renderer's expected linear positions. */
+    private static void checkLinearSlide(NumberDisplay display, Board board, ImageCanvas canvas,
+                                         ImageCanvas reference, long start) {
+
+        long[] offsets = { 0, SLIDE_NANOS / 7, SLIDE_NANOS / 2, SLIDE_NANOS * 4 / 5 };
+        for (long offset : offsets) {
+            display.advanceAnimation(start + offset);
+            if (!display.isSliding())
+                throw new IllegalStateException("The tile stopped before the end of its slide.");
+            checkBoardFrame(board, canvas, reference, (double) offset / SLIDE_NANOS);
+        }
+    }
+
+    /** Compares the board pixels alone, so the same check works with either footer button. */
+    private static void checkBoardFrame(Board board, ImageCanvas canvas, ImageCanvas reference, double progress) {
+
+        reference.picture(NumberDisplay.CANVAS_XSCALE / 2, NumberDisplay.CANVAS_YSCALE / 2, NumberDisplay.BACKGROUND_IMAGE);
+        board.drawAnimated(reference, progress);
+        reference.show();
+        BufferedImage actual = canvas.image();
+        int width = actual.getWidth();
+        int height = (int) (actual.getHeight() * (1 - NumberDisplay.boardYMin / NumberDisplay.CANVAS_YSCALE));
+        if (!Arrays.equals(actual.getRGB(0, 0, width, height, null, 0, width),
+                reference.image().getRGB(0, 0, width, height, null, 0, width)))
+            throw new IllegalStateException("The tile was not at its expected linear position: " + progress);
     }
 
     /** Copies the entire footer below the board, including both buttons and the artwork between them. */
@@ -198,20 +270,22 @@ public final class NumberSlidePreview {
     /**
      * Runs the background solver until the first slide starts on the game clock.
      *
-     * @return the time of that slide, in simulated milliseconds
+     * @return the time of that slide, in simulated nanoseconds
      */
     private static long startFirstSlide(ThreadNumberGame game, NumberDisplay display, Board board) throws InterruptedException {
 
         int[] start = board.tileValues();
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-        game.handleClick(SOLVE_X, SOLVE_Y);
-        display.advanceSolver(0);
-        display.advanceSolver(499);
-        if (!Arrays.equals(start, board.tileValues()))
-            throw new IllegalStateException("Playback skipped the first board's viewing pause.");
+        game.handleClick(SOLVE_X, SOLVE_Y, 0);
+        display.advanceAnimation(0);
+        if (PAUSE_NANOS > 0) {
+            display.advanceAnimation(PAUSE_NANOS - 1);
+            if (!Arrays.equals(start, board.tileValues()))
+                throw new IllegalStateException("Playback skipped the first board's viewing pause.");
+        }
 
-        for (long now = 500; display.isSolving() && System.nanoTime() < deadline; now += 500) {
-            display.advanceSolver(now);
+        for (long now = PAUSE_NANOS; display.isSolving() && System.nanoTime() < deadline; now += Math.max(1, PAUSE_NANOS)) {
+            display.advanceAnimation(now);
             if (!Arrays.equals(start, board.tileValues()))
                 return now;
             Thread.sleep(1);
@@ -219,10 +293,4 @@ public final class NumberSlidePreview {
         throw new IllegalStateException("Timed out waiting for the solver to begin playback.");
     }
 
-    /** Captures a frame so later drawing on the shared canvas cannot change it. */
-    private static int[] pixels(ImageCanvas canvas) {
-
-        BufferedImage image = canvas.image();
-        return image.getRGB(0, 0, image.getWidth(), image.getHeight(), null, 0, image.getWidth());
-    }
 }

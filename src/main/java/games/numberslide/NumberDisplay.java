@@ -7,6 +7,7 @@ import java.awt.Color;
 import java.awt.Font;
 import java.util.concurrent.Future;
 import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Class used to represent the game console / display.
@@ -14,6 +15,18 @@ import java.util.concurrent.FutureTask;
  * Also controls the animations when swapping the tiles.
  */
 public class NumberDisplay {
+
+    /** Target presentation rate for player and solver slides, in frames per second (positive). */
+    static final int TARGET_FPS = 60;
+    /** Time for a tile to travel one square at constant speed. */
+    static final int SLIDE_DURATION_MS = 150;
+    /** Viewing time for each settled solver board, including the start and goal. */
+    static final int SOLVER_PAUSE_MS = 500;
+
+    static final long FRAME_INTERVAL_NANOS = Math.round((double) TimeUnit.SECONDS.toNanos(1) / TARGET_FPS);
+    private static final long SLIDE_DURATION_NANOS = TimeUnit.MILLISECONDS.toNanos(SLIDE_DURATION_MS);
+    private static final long SOLVER_PAUSE_NANOS = TimeUnit.MILLISECONDS.toNanos(SOLVER_PAUSE_MS);
+    private static final int MENU_POLL_MS = 25;
 
     /** Current playable board, owned by the game loop. */
     private Board board;
@@ -23,12 +36,10 @@ public class NumberDisplay {
     /** Active search and playback for the current board, or null during manual play. */
     private SolutionPlayback playback;
 
-    /** Time to watch each settled position, in addition to the sliding animation. */
-    private static final int SOLUTION_SWAP_TIME = 500;
-    /** Duration of one tile slide in milliseconds. */
-    private static final int ANIMATED_SWAP_TIME = 150;
-    /** Time between animation frames at 40 frames per second. */
-    static final int FRAME_TIME = 25;
+    /** The board already holds the destination while its moving tile is drawn between squares. */
+    private boolean sliding;
+    private long slideStartedNanos;
+
     private static final Font BADGE_FONT = new Font(Font.SANS_SERIF, Font.BOLD, 13);
     private static final Color BADGE_RIM = new Color(209, 161, 79);
     private static final Color BADGE_FACE = new Color(69, 44, 17);
@@ -142,16 +153,20 @@ public class NumberDisplay {
     }
 
     /**
-     * Animates a manual tile swap over the same interval as a solution move.
+     * Starts drawing the last board move on the shared player and solver animation clock.
+     *
+     * @param nowNanos current monotonic frame time
      */
-    public void refreshAnimated() {
+    private void startSlide(long nowNanos) {
 
-        int frames = ANIMATED_SWAP_TIME / FRAME_TIME;
-        for (int i = 0; i <= frames; i++) {
-            drawSlideFrame((double) i / frames);
-            if (i < frames)
-                sleep(FRAME_TIME);
-        }
+        slideStartedNanos = nowNanos;
+        sliding = true;
+    }
+
+    /** @return true until the moving tile has been drawn at its destination */
+    boolean isSliding() {
+
+        return sliding;
     }
 
     /**
@@ -219,7 +234,7 @@ public class NumberDisplay {
             if (mouseDown && !mouseWasDown && handleMenuClick(StdDraw.mouseX(), StdDraw.mouseY()))
                 return;
             mouseWasDown = mouseDown;
-            sleep(FRAME_TIME);
+            sleep(MENU_POLL_MS);
         }
     }
 
@@ -253,21 +268,23 @@ public class NumberDisplay {
     void setBoard(Board board) {
 
         cancelSolver();
+        sliding = false;
         this.board = board;
         board.setScale(boardXMin, boardYMin, boardXMax, boardYMax);
 
     }
 
     /**
-     * Attempts a player move at a canvas position during manual play.
+     * Starts a player slide when the click lands on a movable tile.
      *
      * @param x horizontal click position
      * @param y vertical click position
-     * @return true when the clicked tile moved into the blank
+     * @param nowNanos monotonic time at the start of the slide
      */
-    boolean moveTileAt(double x, double y) {
+    void moveTileAt(double x, double y, long nowNanos) {
 
-        return clickInsideBoard(x, y) && zeroSwapTile(clickRow(y), clickCol(x));
+        if (clickInsideBoard(x, y) && zeroSwapTile(clickRow(y), clickCol(x)))
+            startSlide(nowNanos);
     }
 
     /**
@@ -277,7 +294,7 @@ public class NumberDisplay {
      */
     public void runSolver() {
 
-        if (isSolving())
+        if (isSolving() || sliding)
             return;
 
         playback = new SolutionPlayback(board);
@@ -293,8 +310,7 @@ public class NumberDisplay {
         private final FutureTask<int[]> search;
         private int[] moves;
         private int nextMove;
-        private long phaseStart;
-        private boolean sliding;
+        private long pauseStartedNanos;
 
         /**
          * Captures the tile values before the background search begins.
@@ -325,21 +341,44 @@ public class NumberDisplay {
         if (isSolving()) {
             playback.search.cancel(true);
             playback = null;
+            sliding = false;
             refresh();
         }
     }
 
     /**
-     * Draws the next frame when due, returning immediately between frames so
-     * the game loop can process Cancel or New Game throughout a solution.
-     * Every settled board, including the initial and final states, gets its
-     * full viewing pause.
+     * Draws a player or solver slide at its position on this frame. A late
+     * frame advances directly to the elapsed fraction of the slide. Solver
+     * playback holds the destination for a full pause once the slide settles.
      *
-     * @param nowMillis elapsed time from a monotonic clock, in milliseconds
+     * @param nowNanos current monotonic frame time
      */
-    void advanceSolver(long nowMillis) {
+    void advanceAnimation(long nowNanos) {
 
-        if (!isSolving() || !playback.search.isDone())
+        if (!sliding && isSolving())
+            advanceSolver(nowNanos);
+        if (!sliding)
+            return;
+
+        long elapsed = nowNanos - slideStartedNanos;
+        double progress = elapsed >= SLIDE_DURATION_NANOS ? 1.0 : (double) elapsed / SLIDE_DURATION_NANOS;
+        drawSlideFrame(progress);
+        if (progress == 1.0) {
+            sliding = false;
+            if (isSolving())
+                playback.pauseStartedNanos = nowNanos;
+        }
+    }
+
+    /**
+     * Receives the search result and starts the next move once the current
+     * board has had its viewing pause. Called only while the board is settled.
+     *
+     * @param nowNanos current monotonic frame time
+     */
+    private void advanceSolver(long nowNanos) {
+
+        if (!playback.search.isDone())
             return;
 
         if (playback.moves == null) {
@@ -350,33 +389,23 @@ public class NumberDisplay {
                 System.out.println("Board is unsolvable.");
                 cancelSolver();
             } else {
-                playback.phaseStart = nowMillis;
+                playback.pauseStartedNanos = nowNanos;
                 refresh();
             }
             return;
         }
 
-        long elapsed = nowMillis - playback.phaseStart;
-        if (playback.sliding) {
-            double progress = Math.min(1.0, (double) elapsed / ANIMATED_SWAP_TIME);
-            drawSlideFrame(progress);
-            if (progress == 1.0) {
-                playback.sliding = false;
-                playback.phaseStart = nowMillis;
-            }
-        } else if (elapsed >= SOLUTION_SWAP_TIME) {
-            if (playback.nextMove == playback.moves.length) {
-                cancelSolver();
-                return;
-            }
-            int source = playback.moves[playback.nextMove++];
-            int size = board.dimension();
-            if (!board.zeroSwapTile(source / size, source % size))
-                throw new IllegalStateException("Solution tile is not adjacent to the blank");
-            playback.sliding = true;
-            playback.phaseStart = nowMillis;
-            drawSlideFrame(0.0);
+        if (nowNanos - playback.pauseStartedNanos < SOLVER_PAUSE_NANOS)
+            return;
+        if (playback.nextMove == playback.moves.length) {
+            cancelSolver();
+            return;
         }
+        int source = playback.moves[playback.nextMove++];
+        int size = board.dimension();
+        if (!board.zeroSwapTile(source / size, source % size))
+            throw new IllegalStateException("Solution tile is not adjacent to the blank");
+        startSlide(nowNanos);
     }
 
     /**
@@ -401,7 +430,7 @@ public class NumberDisplay {
      */
     public boolean zeroSwapTile(int row, int col) {
 
-        return !isSolving() && board.zeroSwapTile(row, col);
+        return !isSolving() && !sliding && board.zeroSwapTile(row, col);
 
     }
 

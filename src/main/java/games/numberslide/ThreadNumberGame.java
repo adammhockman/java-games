@@ -67,22 +67,39 @@ public class ThreadNumberGame {
 
         boolean mouseWasDown = true;
         boolean showingGoal = false;
+        long frameDeadline = System.nanoTime();
         while (!Thread.currentThread().isInterrupted()) {
+            long nowNanos = System.nanoTime();
             boolean mouseDown = StdDraw.isMousePressed();
-            if (mouseDown && !mouseWasDown && handleClick(StdDraw.mouseX(), StdDraw.mouseY()))
+            if (mouseDown && !mouseWasDown && handleClick(StdDraw.mouseX(), StdDraw.mouseY(), nowNanos))
                 return;
             mouseWasDown = mouseDown;
 
             if (escapePressed())
                 display.cancelSolver();
-            display.advanceSolver(TimeUnit.NANOSECONDS.toMillis(System.nanoTime()));
+            display.advanceAnimation(nowNanos);
 
-            if (!showingGoal && !display.isSolving() && display.isGoal()) {
+            if (!showingGoal && !display.isSliding() && !display.isSolving() && display.isGoal()) {
                 display.refreshInverted();
                 showingGoal = true;
             }
-            Thread.sleep(NumberDisplay.FRAME_TIME);
+            frameDeadline = nextFrameDeadline(frameDeadline, System.nanoTime());
+            TimeUnit.NANOSECONDS.sleep(frameDeadline - System.nanoTime());
         }
+    }
+
+    /**
+     * Counts input and rendering time toward this frame's budget. If the frame
+     * already overran, the next frame can start immediately with a new deadline.
+     *
+     * @param previousDeadline scheduled start of the current frame, in nanoseconds
+     * @param afterRenderNanos current monotonic time after drawing
+     * @return scheduled start of the next frame, in nanoseconds
+     */
+    static long nextFrameDeadline(long previousDeadline, long afterRenderNanos) {
+
+        long next = previousDeadline + NumberDisplay.FRAME_INTERVAL_NANOS;
+        return afterRenderNanos - next > 0 ? afterRenderNanos : next;
     }
 
     /**
@@ -91,9 +108,10 @@ public class ThreadNumberGame {
      *
      * @param x horizontal click position in canvas coordinates
      * @param y vertical click position in canvas coordinates
+     * @param nowNanos monotonic time of the click's frame
      * @return true when the player asks to return to the grid selection screen
      */
-    boolean handleClick(double x, double y) {
+    boolean handleClick(double x, double y, long nowNanos) {
 
         if (display.clickNewGameBadge(x, y)) {
             display.cancelSolver();
@@ -104,8 +122,8 @@ public class ThreadNumberGame {
                 display.cancelSolver();
             else if (!display.isGoal())
                 display.runSolver();
-        } else if (!display.isGoal() && display.moveTileAt(x, y)) {
-            display.refreshAnimated();
+        } else if (!display.isGoal()) {
+            display.moveTileAt(x, y, nowNanos);
         }
         return false;
     }
