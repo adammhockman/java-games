@@ -1,0 +1,7 @@
+Boggle uses the Enhanced North American Benchmark Lexicon (ENABLE).
+M. Leo Cooper and Alan Beale compiled the word list and released it into
+the public domain. The list may be used and redistributed freely.
+
+This distribution includes the unmodified enable1.txt as words.txt.
+Source: https://github.com/dolph/dictionary/blob/694bf9529e986f9175dcbf5fe5875d111941b708/enable1.txt
+Public-domain notice: https://gimli.documentfoundation.org/share/readme/LICENSE.html
