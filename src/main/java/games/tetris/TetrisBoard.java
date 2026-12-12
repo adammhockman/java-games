@@ -177,6 +177,21 @@ public class TetrisBoard {
 
     }
 
+    /** Captures only the settled cells, falling piece and visible preview for an independent search. */
+    TetrisAutoPlayer.Snapshot snapshotForAutoPlay() {
+
+        return new TetrisAutoPlayer.Snapshot(copyGrid(grid), activePiece.copy(), nextPiece.copy());
+    }
+
+    /** Copies the settled cells so a trial placement can safely change and clear rows. */
+    static boolean[][] copyGrid(boolean[][] cells) {
+
+        boolean[][] copy = new boolean[cells.length][];
+        for (int row = 0; row < cells.length; row++)
+            copy[row] = cells[row].clone();
+        return copy;
+    }
+
 
 /* ***************************************************************************
  *    * Draw Methods
@@ -395,36 +410,20 @@ public class TetrisBoard {
         if (piece.getBoardHeight() != height || piece.getBoardWidth() != width)
             throw new UnsupportedOperationException("Piece and Board have different dimensions");
 
-        int[] pieceCoordinates = piece.getCoordinates();
-        for (int coordinate : pieceCoordinates) {
-            int cRow = coordinate / width;
-            int cCol = coordinate % width;
-            if (grid[cRow][cCol])
-                return true;
-        }
-
-        return false;
+        return collisions(grid, piece);
     }
 
     /**
-     * Private helper method called by the clearLines() method.
-     * Checks whether a given row is full (i.e. no unoccupied squares).
-     *
-     * @param row int row to check if full
-     * @return boolean true if the row is full, false otherwise
+     * Checks a legal piece position against the settled cells of a real or trial board.
      */
-    private boolean isRowFull(int row) {
+    static boolean collisions(boolean[][] cells, TetrisPiece piece) {
 
-        boolean fullRow = true;
-        int col = 0;
-
-        while (fullRow && col < width) {
-            if (!grid[row][col])
-                fullRow = false;
-            col++;
+        int width = piece.getBoardWidth();
+        for (int coordinate : piece.getCoordinates()) {
+            if (cells[coordinate / width][coordinate % width])
+                return true;
         }
-
-        return fullRow;
+        return false;
     }
 
 
@@ -445,10 +444,7 @@ public class TetrisBoard {
 
         // we store the current active piece on the board
         if (activePiece != null)
-            storeActivePiece();
-
-        // next clear any full lines
-        clearLines();
+            linesCleared += lockPiece(grid, gridColors, activePiece);
 
         // check that there is room for the next piece in queue
         if (collisions(nextPiece))
@@ -484,83 +480,49 @@ public class TetrisBoard {
     }
 
     /**
-     * Private method used to store the active piece on the board.
-     * This maps the coordinate entries of the active piece to their row and
-     * column positions, then sets them to true in board grid.
-     * <p>
-     * NOTE: This method assumes collisions have already been accounted for--
-     * it will not check if the grid is occupied before setting it to occupied
-     * Use the collision detection method to prevent this.
-     * <p>
-     * We also assume a piece has valid coordinates between 0 and
-     * width * height - 1. Otherwise, we will get an ArrayIndexOutOfBounds Error
+     * Locks a resting piece and compacts the surviving rows toward the floor.
+     * Trial boards omit the colors but use the same occupancy and line-clear rules.
+     *
+     * @return number of completed rows removed by this placement
      */
-    private void storeActivePiece() {
+    static int lockPiece(boolean[][] cells, Color[][] colors, TetrisPiece piece) {
 
-        // verify the active piece is non-null
-        if (activePiece == null)
-            throw new UnsupportedOperationException("Cannot store active piece, currently null.");
-
-        // map coordinates to grid locations and update
-        int[] activePieceCoordinates = activePiece.getCoordinates();
-        for (int i = 0; i < activePieceCoordinates.length; i++) {
-            int entryVal = activePieceCoordinates[i];
-            int entryRow = entryVal / width;
-            int entryCol = entryVal % width;
-            grid[entryRow][entryCol] = true;
-            gridColors[entryRow][entryCol] = activePiece.getPieceColor();
+        int width = piece.getBoardWidth();
+        for (int coordinate : piece.getCoordinates()) {
+            int row = coordinate / width;
+            int col = coordinate % width;
+            cells[row][col] = true;
+            if (colors != null)
+                colors[row][col] = piece.getPieceColor();
         }
 
+        int destination = cells.length - 1;
+        for (int row = cells.length - 1; row >= 0; row--) {
+            if (isRowFull(cells[row]))
+                continue;
+            if (row != destination) {
+                System.arraycopy(cells[row], 0, cells[destination], 0, width);
+                if (colors != null)
+                    System.arraycopy(colors[row], 0, colors[destination], 0, width);
+            }
+            destination--;
+        }
+        for (int row = 0; row <= destination; row++) {
+            Arrays.fill(cells[row], false);
+            if (colors != null)
+                Arrays.fill(colors[row], null);
+        }
+        return destination + 1;
     }
 
-    /**
-     * A private method used to check if there are any rows with every entry
-     * occupied. When this happens, clear the row, and shift all entries
-     * above the deleted row down.
-     */
-    private void clearLines() {
+    /** Returns true when all cells in a row are occupied. */
+    private static boolean isRowFull(boolean[] row) {
 
-        // check each row, beginning at the bottom, stopping at 2 from the top
-        // note it is impossible to have full lines at the top 2 rows
-        int row = height - 1;
-
-        while (row > 1) {
-            // if row is full, shift all entries down and check row again
-            // increase score as well
-            if (isRowFull(row)) {
-                linesCleared++;
-                shiftRowsDown(row);
-            }
-            else {
-                row--;
-            }
-
+        for (boolean occupied : row) {
+            if (!occupied)
+                return false;
         }
-    }
-
-    /**
-     * Sets the entries in the given row to false, and shifts all entries
-     * above down by one row.
-     * @param row int row to start at, then descend
-     */
-    private void shiftRowsDown(int row) {
-
-        // set all entries in row to false
-        for (int i = 0; i < width; i++) {
-            grid[row][i] = false;
-            gridColors[row][i] = null;
-        }
-
-        // shift all other entries down (visually)
-        // note that means shifting up in our representation
-        for (int shiftRow = row; shiftRow > 1; shiftRow--) {
-            for (int shiftCol = 0; shiftCol < width; shiftCol++) {
-                // place entries from (shiftRow - 1) into (shiftRow)
-                grid[shiftRow][shiftCol] = grid[shiftRow - 1][shiftCol];
-                gridColors[shiftRow][shiftCol] = gridColors[shiftRow - 1][shiftCol];
-            }
-        }
-
+        return true;
     }
 
 
@@ -633,11 +595,18 @@ public class TetrisBoard {
      */
     private synchronized boolean moveActivePiece(char movement) {
 
-        // 1 - create a copy of the piece;
-        TetrisPiece trialPiece = activePiece.copy();
+        TetrisPiece trialPiece = movedPiece(activePiece, movement);
+        if (trialPiece == null || collisions(trialPiece))
+            return false;
 
-        // 2 - do the corresponding movement to the piece (if piece itself
-        // returns true as well)
+        activePiece = trialPiece;
+        return true;
+    }
+
+    /** Applies a player input to a copy, returning null when the piece denies the movement. */
+    static TetrisPiece movedPiece(TetrisPiece piece, char movement) {
+
+        TetrisPiece trialPiece = piece.copy();
         boolean pieceMoved = switch (movement) {
             case 'L' -> trialPiece.left();
             case 'D' -> trialPiece.down();
@@ -645,17 +614,7 @@ public class TetrisBoard {
             case 'F' -> trialPiece.rotate();
             default -> throw new IllegalArgumentException("Not a valid movement type: " + movement);
         };
-        // we don't need to check for collisions if the piece didn't move
-        if (!pieceMoved)
-            return false;
-
-        // 3 - now check for collisions with the current board and the trial piece
-        if (collisions(trialPiece))
-            return false;
-
-        // if board.collisions is false - reassign the active piece
-        activePiece = trialPiece;
-        return true;
+        return pieceMoved ? trialPiece : null;
 
     }
 

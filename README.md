@@ -1,6 +1,6 @@
 # Java Games
 
-Run the launcher and choose **Tetris** or **Number Slide**. Each game opens in its own window. Closing a game makes its tile available again. Closing the launcher ends any games it started.
+Run the launcher and choose **Tetris**, **Number Slide**, or **Lights Out**. Each game opens in its own window. Closing a game makes its tile available again. Closing the launcher ends any games it started.
 
 ## Open in IntelliJ IDEA
 
@@ -8,7 +8,7 @@ Run the launcher and choose **Tetris** or **Number Slide**. Each game opens in i
 2. Use the shared **Azul Zulu 25** installation as the project SDK and Gradle JVM. On this Windows checkout it is the IntelliJ SDK named **25**, Zulu **25.0.3**. Keep the **Gradle Wrapper** selected and let the project sync.
 3. In the run dropdown, choose **Java Games** and click **Run**.
 
-The wrapper pins Gradle 9.9.4 and checks the downloaded distribution's SHA-256. The build requests an Azul Java 25 toolchain. To select a particular installation for this checkout, set `org.gradle.java.home` to its absolute path in the root's local, Git-ignored `gradle.properties`. Both games use the [Princeton Algorithms library](libraries/README.md).
+The wrapper pins Gradle 9.9.4 and checks the downloaded distribution's SHA-256. The build requests an Azul Java 25 toolchain. To select a particular installation for this checkout, set `org.gradle.java.home` to its absolute path in the root's local, Git-ignored `gradle.properties`. The games use the [Princeton Algorithms library](libraries/README.md).
 
 ## Run from the terminal
 
@@ -29,7 +29,7 @@ The game lives in `src/main/`. The corpus generator and headless game checks liv
 .\gradlew.bat runDev --args="tetris"
 ```
 
-The first command paints the dashboard, exercises both game tiles, and runs a short gameplay check for each game. The second exercises Tetris on its own. You can also select `dashboard` or `number-slide`. Each invocation prints its own folder under `build/dev-preview/` with PNGs of what it drew.
+The first command paints the dashboard, exercises every game tile, and runs gameplay checks for each game. The second exercises Tetris on its own. You can also select `dashboard`, `number-slide`, or `lights-out`. Each invocation prints its own folder under `build/dev-preview/` with PNGs of what it drew.
 
 The developer task runs Java in headless mode. Swing paints the dashboard into an image, and the games send their drawing commands to an in-memory Java 2D canvas. Scripted moves call the game's own handlers. IntelliJ **Java Games** and the desktop shortcut still open the playable dashboard. Unattended runs, including Codex and Claude Code agent sessions, are blocked at the windowed entry points.
 
@@ -39,7 +39,7 @@ The developer task runs Java in headless mode. Swing paints the dashboard into a
 .\gradlew.bat packageDesktop
 ```
 
-Double-click **Java Games** on your desktop to open the dashboard. The shortcut points to `build\jpackage\Java Games\Java Games.exe`. Keep that folder together because it contains the executable, both games, artwork, puzzles, and the bundled Java runtime. After editing the games, close the app and run the same command to refresh the image and shortcut. A Gradle `clean` removes the image, and `packageDesktop` recreates it.
+Double-click **Java Games** on your desktop to open the dashboard. The shortcut points to `build\jpackage\Java Games\Java Games.exe`. Keep that folder together because it contains the executable, games, artwork, puzzles, and the bundled Java runtime. After editing the games, close the app and run the same command to refresh the image and shortcut. A Gradle `clean` removes the image, and `packageDesktop` recreates it.
 
 For an app image without a desktop shortcut, run `.\gradlew.bat packageDesktop -PdesktopShortcut=false`. The script-based distribution is also available with `installDist`.
 
@@ -47,8 +47,16 @@ For an app image without a desktop shortcut, run `.\gradlew.bat packageDesktop -
 
 Choose a board size and difficulty, then select **Start puzzle**. To build new starting boards or reproduce the bundled collection, follow the [Number Slide corpus guide](docs/number-slide-corpus.md).
 
+## Tetris auto play
+
+Select **Start Auto Play** on the opening screen or during a round. The auto player searches legal placements for the falling piece and the visible next piece. It favors line clears and avoids holes, tall stacks, and uneven surfaces. It plays one input at a time under normal gravity. Select **Stop Auto Play** to take over the current piece.
+
+## Lights Out
+
+Choose a grid from 3×3 to 7×7. Click a switch beneath a bulb to flip that bulb and each bulb directly connected to it by a wire. A wire glows when both ends are lit. Light every bulb to complete the circuit. **New circuit** deals fresh wiring and a solvable starting pattern at the current size.
+
 ## Add a game
 
 Put the game's Java classes in a package under `src/main/java/games/`. Give it a `public static void start()` method, add its landscape cover under `src/main/resources/arcade/`, and add one entry to the game list in [Launcher.java](src/main/java/games/launcher/Launcher.java). The new game automatically gets a playable tile in the dashboard.
 
-The launcher runs each game in its own JVM so the dashboard can manage the two windows independently. To debug a game in IntelliJ, run `games.launcher.Launcher` with program arguments `--game tetris` or `--game number-slide` under the debugger. This uses the same startup method as clicking its tile.
+The launcher runs each game in its own JVM so the dashboard can manage its window independently. To debug a game in IntelliJ, run `games.launcher.Launcher` with program arguments `--game tetris`, `--game number-slide`, or `--game lights-out` under the debugger. This uses the same startup method as clicking its tile.

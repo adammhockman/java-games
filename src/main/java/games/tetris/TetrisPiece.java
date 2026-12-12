@@ -205,6 +205,11 @@ public class TetrisPiece {
 
     }
 
+    /** Returns the pivot used to distinguish positions with different legal rotations. */
+    int getPivot() {
+        return pivot;
+    }
+
     /**
      * Accessor method used to extract piece type.
      * @return the char piece type
