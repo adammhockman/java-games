@@ -35,11 +35,10 @@ public class TetrisDisplay {
 
     // display constants
     private static final double NEW_GAME_OPACITY = 0.80;
-    private static final int NUM_PIECE_SQUARES = 4;
 
     // mini-grid display
-    private static final int MINI_GRID_SIZE = 4;
-    private static final double MINI_GRID_SQUARE_SIZE = 1.0 / 24.0;
+    static final int MINI_GRID_SIZE = 4;
+    static final double MINI_GRID_SQUARE_SIZE = 1.0 / 24.0;
     private static final double MINI_GRID_RADIUS = 0.001;
     private static final Color MINI_GRID_COLOR = Color.LIGHT_GRAY;
 
@@ -50,6 +49,16 @@ public class TetrisDisplay {
     // score display
     private static final Font SCORE_FONT = new Font("Courier", Font.BOLD, 24);
     private static final Color SCORE_COLOR = Color.WHITE;
+
+    // auto play control, between the preview and score panels
+    static final double AUTO_PLAY_X = 18.75 / 24.0;
+    static final double AUTO_PLAY_Y = 11.25 / 24.0;
+    private static final double AUTO_PLAY_HALF_WIDTH = 0.114;
+    private static final double AUTO_PLAY_HALF_HEIGHT = 0.031;
+    private static final Font AUTO_PLAY_FONT = new Font(Font.SANS_SERIF, Font.BOLD, 17);
+    private static final Color AUTO_PLAY_FACE = new Color(25, 57, 54);
+    private static final Color AUTO_PLAY_SELECTED = new Color(50, 79, 47);
+    private static final Color AUTO_PLAY_RIM = new Color(192, 211, 155);
 
     // tetris board layout
     private static final double boardFrameXMin = 3.0 / 24.0;
@@ -65,10 +74,10 @@ public class TetrisDisplay {
     private static final double pieceFrameYMax = 22.0 / 24.0 - pieceFrameBuffer;
 
     // mini-grid (4x4) within next piece panel
-    private static final double miniGridXMin = pieceFrameXMin + (1.0 / 24.0);
+    static final double miniGridXMin = pieceFrameXMin + (1.0 / 24.0);
     private static final double miniGridXMax = pieceFrameXMax - (1.0 / 24.0);
     private static final double miniGridYMin = pieceFrameYMin + (1.0 / 24.0);
-    private static final double miniGridYMax = pieceFrameYMax - (3.0 / 24.0);
+    static final double miniGridYMax = pieceFrameYMax - (3.0 / 24.0);
 
     // score panel
     private static final double scoreFrameXMin = 18.0 / 24.0 - pieceFrameBuffer;
@@ -161,6 +170,8 @@ public class TetrisDisplay {
         // show quit game menu icon
         canvas.picture(quitGameMenuX, quitGameMenuY, QUIT_GAME_MENU_PICTURE, quitGameMenuSize, quitGameMenuSize);
 
+        drawAutoPlayButton(false);
+
         // display canvas
         canvas.show();
 
@@ -185,7 +196,12 @@ public class TetrisDisplay {
      * Primary method used to display the canvas, the various frames and components,
      * and any changes as they happen. Method is called after game has already begun.
      */
-    public synchronized void refresh() {
+    public void refresh() {
+        refresh(false);
+    }
+
+    /** Draws a frame with the control for the current play mode. */
+    synchronized void refresh(boolean autoPlaying) {
 
         // clear display
         canvas.clear();
@@ -205,9 +221,33 @@ public class TetrisDisplay {
         // draw current score
         drawScoreFrame(1.0);
 
+        drawAutoPlayButton(autoPlaying);
+
         // display canvas
         canvas.show();
 
+    }
+
+    /** Draws the Start or Stop control at the same position throughout the round. */
+    private void drawAutoPlayButton(boolean autoPlaying) {
+        canvas.setPenColor(new Color(16, 32, 26, 130));
+        canvas.filledRectangle(AUTO_PLAY_X, AUTO_PLAY_Y - 0.004, AUTO_PLAY_HALF_WIDTH, AUTO_PLAY_HALF_HEIGHT);
+        canvas.setPenColor(autoPlaying ? AUTO_PLAY_SELECTED : AUTO_PLAY_FACE);
+        canvas.filledRectangle(AUTO_PLAY_X, AUTO_PLAY_Y, AUTO_PLAY_HALF_WIDTH, AUTO_PLAY_HALF_HEIGHT);
+        canvas.setPenColor(AUTO_PLAY_RIM);
+        canvas.setPenRadius(0.003);
+        canvas.rectangle(AUTO_PLAY_X, AUTO_PLAY_Y, AUTO_PLAY_HALF_WIDTH, AUTO_PLAY_HALF_HEIGHT);
+        double iconX = AUTO_PLAY_X - AUTO_PLAY_HALF_WIDTH + 0.021;
+        if (autoPlaying) {
+            canvas.filledSquare(iconX, AUTO_PLAY_Y, 0.007);
+        } else {
+            canvas.line(iconX - 0.006, AUTO_PLAY_Y - 0.008, iconX + 0.008, AUTO_PLAY_Y);
+            canvas.line(iconX + 0.008, AUTO_PLAY_Y, iconX - 0.006, AUTO_PLAY_Y + 0.008);
+            canvas.line(iconX - 0.006, AUTO_PLAY_Y + 0.008, iconX - 0.006, AUTO_PLAY_Y - 0.008);
+        }
+        canvas.setFont(AUTO_PLAY_FONT);
+        canvas.setPenColor(Color.WHITE);
+        canvas.text(AUTO_PLAY_X + 0.012, AUTO_PLAY_Y, autoPlaying ? "Stop Auto Play" : "Start Auto Play");
     }
 
     /**
@@ -279,62 +319,22 @@ public class TetrisDisplay {
         if (nextPiece == null)
             return;
 
-        // get piece info
-        char nextPieceType = nextPiece.getPieceType();
-        int[] pieceCoords = new int[NUM_PIECE_SQUARES];
-
-        // explicitly update based on Tetris rules
-        switch (nextPieceType) {
-            case 'O':
-                pieceCoords[0] = 5;
-                pieceCoords[1] = 6;
-                pieceCoords[2] = 9;
-                pieceCoords[3] = 10;
-                break;
-            case 'I':
-                pieceCoords[0] = 1;
-                pieceCoords[1] = 5;
-                pieceCoords[2] = 9;
-                pieceCoords[3] = 13;
-                break;
-            case 'S':
-                pieceCoords[0] = 6;
-                pieceCoords[1] = 7;
-                pieceCoords[2] = 9;
-                pieceCoords[3] = 10;
-                break;
-            case 'Z':
-                pieceCoords[0] = 4;
-                pieceCoords[1] = 5;
-                pieceCoords[2] = 9;
-                pieceCoords[3] = 10;
-                break;
-            case 'L':
-                pieceCoords[0] = 1;
-                pieceCoords[1] = 5;
-                pieceCoords[2] = 9;
-                pieceCoords[3] = 10;
-                break;
-            case 'J':
-                pieceCoords[0] = 2;
-                pieceCoords[1] = 6;
-                pieceCoords[2] = 9;
-                pieceCoords[3] = 10;
-                break;
-            case 'T':
-                pieceCoords[0] = 2;
-                pieceCoords[1] = 5;
-                pieceCoords[2] = 6;
-                pieceCoords[3] = 10;
-                break;
-            default:
-                throw new UnsupportedOperationException("Next piece type invalid: " + nextPieceType);
+        // Center the queued piece on whole grid cells, preserving its spawn orientation.
+        int[] cells = nextPiece.getCoordinates();
+        int width = nextPiece.getBoardWidth();
+        int top = cells[0] / width, bottom = top;
+        int left = cells[0] % width, right = left;
+        for (int cell : cells) {
+            top = Math.min(top, cell / width);
+            bottom = Math.max(bottom, cell / width);
+            left = Math.min(left, cell % width);
+            right = Math.max(right, cell % width);
         }
-
-        // print each coordinate as a (row, col) entry
-        for (int pieceCoord : pieceCoords) {
-            int row = pieceCoord / 4;
-            int col = pieceCoord % 4;
+        int firstRow = (MINI_GRID_SIZE - (bottom - top + 1)) / 2;
+        int firstCol = (MINI_GRID_SIZE - (right - left + 1)) / 2;
+        for (int cell : cells) {
+            int row = firstRow + cell / width - top;
+            int col = firstCol + cell % width - left;
             drawNextPieceSquare(row, col, opacity);
         }
 
@@ -430,6 +430,11 @@ public class TetrisDisplay {
  *    * Accessor Methods to Move Active Piece
  * ***************************************************************************/
 
+    /** Copies the board and visible preview for the auto player's background search. */
+    TetrisAutoPlayer.Snapshot snapshotForAutoPlay() {
+        return board.snapshotForAutoPlay();
+    }
+
     /**
      * Public accessor method to access Board controls.
      * Attempts to generate a new piece.
@@ -500,6 +505,12 @@ public class TetrisDisplay {
 /* ***************************************************************************
  *    * Menu Click Methods
  * ***************************************************************************/
+
+    /** Returns whether the click falls within the painted auto play control. */
+    boolean clickAutoPlay(double x, double y) {
+        return Math.abs(x - AUTO_PLAY_X) <= AUTO_PLAY_HALF_WIDTH
+                && Math.abs(y - AUTO_PLAY_Y) <= AUTO_PLAY_HALF_HEIGHT;
+    }
 
     /**
      * Allows for threads to check for click locations when performing

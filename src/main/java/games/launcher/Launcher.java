@@ -1,6 +1,7 @@
 package games.launcher;
 
 import games.graphics.WindowedSession;
+import games.lightsout.LightsOutGame;
 import games.numberslide.NumberSlideGame;
 import games.tetris.TetrisGame;
 
@@ -26,7 +27,8 @@ public final class Launcher {
 
     private static final List<Game> GAMES = List.of(
             new Game("tetris", "Tetris", "/arcade/tetris.png", TetrisGame::start),
-            new Game("number-slide", "Number Slide", "/arcade/number-slide.png", NumberSlideGame::start)
+            new Game("number-slide", "Number Slide", "/arcade/number-slide.png", NumberSlideGame::start),
+            new Game("lights-out", "Lights Out", "/arcade/lights-out.png", LightsOutGame::start)
     );
 
     private final JFrame window = new JFrame("Java Games");

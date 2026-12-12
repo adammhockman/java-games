@@ -25,8 +25,6 @@ import java.awt.Insets;
 import java.awt.Polygon;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
-import java.awt.event.ComponentAdapter;
-import java.awt.event.ComponentEvent;
 import java.util.List;
 
 /** The scrolling shelf for the launcher's registered games. */
@@ -40,10 +38,12 @@ final class ArcadeLibrary extends JPanel implements Scrollable {
     static final Font LABEL = new Font("Roboto", Font.BOLD, 15);
 
     private final JPanel shelf = new JPanel(new GridBagLayout());
+    private final int gameCount;
     private int columns;
 
     ArcadeLibrary(List<JButton> games) {
         super(new BorderLayout(0, 22));
+        gameCount = games.size();
         setBackground(BACKGROUND);
         setBorder(BorderFactory.createEmptyBorder(25, 30, 26, 30));
 
@@ -84,11 +84,14 @@ final class ArcadeLibrary extends JPanel implements Scrollable {
         shelfContainer.add(shelf, BorderLayout.NORTH);
         add(shelfContainer, BorderLayout.CENTER);
         arrangeShelf(2);
-        addComponentListener(new ComponentAdapter() {
-            @Override public void componentResized(ComponentEvent event) {
-                arrangeShelf(getWidth() < 690 ? 1 : 2);
-            }
-        });
+    }
+
+    /** Keeps all three covers in sight when the window is wide enough for a full row. */
+    @Override public void doLayout() {
+        int columns = getWidth() < 690 ? 1 : 2;
+        if (gameCount >= 3 && getWidth() >= 980) columns = 3;
+        arrangeShelf(columns);
+        super.doLayout();
     }
 
     private void arrangeShelf(int newColumns) {
