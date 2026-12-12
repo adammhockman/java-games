@@ -76,15 +76,18 @@ final class GameTile extends JButton {
         g.draw(card);
 
         int centerY = footerY + (h - footerY) / 2 + 1;
+        int buttonLeft = paintPlayButton(g, w - 19, centerY);
         g.setFont(getFont());
+        int titleWidth = g.getFontMetrics().stringWidth(title);
+        int available = Math.max(1, buttonLeft - 30);
+        if (titleWidth > available) g.setFont(getFont().deriveFont(getFont().getSize2D() * available / titleWidth));
         g.setColor(ArcadeLibrary.CREAM);
         FontMetrics metrics = g.getFontMetrics();
         g.drawString(title, 18, centerY + (metrics.getAscent() - metrics.getDescent()) / 2);
-        paintPlayButton(g, w - 19, centerY);
         g.dispose();
     }
 
-    private void paintPlayButton(Graphics2D g, int right, int centerY) {
+    private int paintPlayButton(Graphics2D g, int right, int centerY) {
         boolean playing = !isEnabled();
         String label = playing ? "Running" : "Play";
         g.setFont(ArcadeLibrary.LABEL);
@@ -99,5 +102,6 @@ final class GameTile extends JButton {
                     new int[]{centerY - 5, centerY + 5, centerY}, 3);
         }
         g.drawString(label, left + (playing ? 12 : 26), centerY + (metrics.getAscent() - metrics.getDescent()) / 2);
+        return left;
     }
 }

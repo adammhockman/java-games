@@ -4,6 +4,7 @@ import games.connectfour.ConnectFourPreview;
 import games.lightsout.LightsOutPreview;
 import games.numberslide.NumberSlidePreview;
 import games.tetris.TetrisPreview;
+import games.towerdefense.TowerDefensePreview;
 
 import javax.imageio.ImageIO;
 import javax.swing.JButton;
@@ -60,6 +61,10 @@ public final class DevLauncher {
                     });
                     case "connect-four" -> onEventThread(() -> {
                         ConnectFourPreview.run(output);
+                        return null;
+                    });
+                    case "tower-defense" -> onEventThread(() -> {
+                        TowerDefensePreview.run(output);
                         return null;
                     });
                     default -> throw new IllegalStateException("Missing offscreen exercise for " + game);

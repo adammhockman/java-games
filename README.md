@@ -59,6 +59,10 @@ Choose a grid from 3×3 to 7×7. Click a switch beneath a bulb to flip that bulb
 
 Choose an opponent difficulty and drop counters into the seven-column rack. Make an unbroken line of four horizontally, vertically, or diagonally before the computer does.
 
+## Tower Defense
+
+Open **Tower Defense** to play **Glasshouse Guard**. Spend dew on thorn spires, slowing frost bells, or sun orchids with splash damage. The dotted line shows the route to the Heartbloom. Placing or uprooting a plant changes the route, even during a wave. Keep a passage open and protect the Heartbloom through all six waves.
+
 ## Add a game
 
 Put the game's Java classes in a package under `src/main/java/games/`. Give it a `public static void start()` method, add its landscape cover under `src/main/resources/arcade/`, and add one entry to the game list in [Launcher.java](src/main/java/games/launcher/Launcher.java). The new game automatically gets a playable tile in the dashboard.
