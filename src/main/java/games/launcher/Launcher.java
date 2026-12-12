@@ -5,6 +5,7 @@ import games.graphics.WindowedSession;
 import games.lightsout.LightsOutGame;
 import games.numberslide.NumberSlideGame;
 import games.tetris.TetrisGame;
+import games.towerdefense.TowerDefenseGame;
 
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
@@ -30,7 +31,8 @@ public final class Launcher {
             new Game("tetris", "Tetris", "/arcade/tetris.png", TetrisGame::start),
             new Game("number-slide", "Number Slide", "/arcade/number-slide.png", NumberSlideGame::start),
             new Game("lights-out", "Lights Out", "/arcade/lights-out.png", LightsOutGame::start),
-            new Game("connect-four", "Connect Four", "/arcade/connect-four.png", ConnectFourGame::start)
+            new Game("connect-four", "Connect Four", "/arcade/connect-four.png", ConnectFourGame::start),
+            new Game("tower-defense", "Tower Defense", "/arcade/tower-defense.png", TowerDefenseGame::start)
     );
 
     private final JFrame window = new JFrame("Java Games");
